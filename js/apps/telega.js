@@ -15,6 +15,7 @@ import {
   adminOf, chKind, tgMe, membersOf, dmOf, openDm, dmSay, dmList, tgDeals, dealById, eligibleFor, proposeSale,
   haggleShare, setDealPrice, agreeDeal, cancelDeal, declineBuyer, meetBuyer, chatMuted, chatArchived, toggleMute, toggleArchive, deleteDm } from '../game/tg.js';
 import { onlineEnabled, isRegistered, tgCheck, tgClaim, tgRelease, TG_NAME_RE } from '../game/online.js';
+import { atHome, cityState, addMeet } from '../game/city.js';
 
 const TV = { folder: 'all', drawer: false, q: '', search: false };
 const k = (n) => (n >= 1000 ? (n / 1000).toFixed(1).replace('.0', '') + 'K' : String(n));
@@ -252,6 +253,7 @@ export const tgApp = {
       go('dm', { id: d.id });
     },
     tgsell: async (chId) => {
+      if (!atHome()) return toast(T('Продавать можно только из дома — вернитесь домой (Карта → Дом)', 'Продавати можна лише з дому — поверніться додому (Мапа → Дім)', 'You can only sell from home — go back home (Map → Home)'), 'r');
       const c = CHANNELS.find((x) => x.id === chId);
       const list = eligibleFor(c);
       if (!list.length) return toast(adminOf(c).accepts === 'legal' ? T('Нечего предложить: админ берёт только легальные вещи', 'Нічого запропонувати: адмін бере лише легальні речі', 'Nothing to offer: this admin takes legal items only') : adminOf(c).accepts === 'banned' ? T('Нечего предложить: тут берут опт и запрещёнку (купите в Тени)', 'Нічого запропонувати: тут беруть опт і заборонене (купіть у Тіні)', 'Nothing to offer: they take wholesale and forbidden goods (buy in the Shade)') : T('Склад пуст', 'Склад порожній', 'Storage is empty'), 'r');
@@ -264,7 +266,14 @@ export const tgApp = {
     tgprice: (v) => { const [id, kk] = v.split(':'); setDealPrice(id, +kk); rr(); },
     tgcancel: (id) => { cancelDeal(id); rr(); },
     tgdecline: (id) => { declineBuyer(id); rr(); },
-    tgmeet: async (id) => {
+    // agreeing to meet drops a pin on the city map; the hand‑over happens when you walk there
+    tgmeet: (id) => {
+      const d = dealById(id); if (!d) return;
+      if (cityState().meets.some((m) => m.tg === id)) { toast(T('Встреча уже на карте — дойдите до точки 📍', 'Зустріч уже на мапі — дійдіть до точки 📍', 'The meeting is on the map — walk to the 📍 dot')); openApp('map'); return; }
+      addMeet({ tg: id, who: d.buyer?.name || T('Покупатель', 'Покупець', 'Buyer'), title: `${d.title} · ${fmt(d.buyer?.offer || d.price)}` });
+      sfx('note'); toast(T('Точка встречи на карте — покупатель ждёт ~1,5 часа', 'Точка зустрічі на мапі — покупець чекає ~1,5 години', 'Meeting pin on the map — the buyer waits ~1.5 h'), 'g'); openApp('map');
+    },
+    tgmeetNow: async (id) => {
       const d = dealById(id); if (!d) return;
       if (!(await confirmBox(T('Встреча с покупателем', 'Зустріч із покупцем', 'Meet the buyer'), T(`${esc(d.title)} за ${fmt(d.buyer.offer)}, админу ${d.share}%. Только наличные, при встрече.${d.item?.banned || d.item?.hot ? ' С таким товаром на встречу иногда приходит полиция (~5 %).' : ''}`, `${esc(d.title)} за ${fmt(d.buyer.offer)}, адміну ${d.share}%. Лише готівка, при зустрічі.${d.item?.banned || d.item?.hot ? ' З таким товаром на зустріч іноді приходить поліція (~5 %).' : ''}`, `${esc(d.title)} for ${fmt(d.buyer.offer)}, ${d.share}% to the admin. Cash in person only.${d.item?.banned || d.item?.hot ? ' With goods like this the police sometimes show up (~5 %).' : ''}`), T('Ехать', 'Їхати', 'Go')))) return;
       const r = meetBuyer(id);

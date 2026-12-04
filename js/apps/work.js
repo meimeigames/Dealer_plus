@@ -18,6 +18,7 @@ import { regName, regColors } from './common.js';
 import { sfx } from '../ui/sfx.js';
 import { useEnergy, hasEnergy } from '../game/needs.js';
 import { wt } from '../core/wait.js';
+import { atHome, isAt } from '../game/city.js';
 
 // ---------------------------------------------------------------- JOBS
 function jobMain() {
@@ -90,8 +91,8 @@ export const jobsApp = {
   views: { main: jobMain, vac: vacView, apps: appsView, gigs: gigsView },
   actions: {
     apply: (id) => { if (apply(id)) { sfx('ok'); toast(T('Документы поданы — ждите ответа HR. Следующая заявка через 3 минуты', 'Документи подано — чекайте відповіді HR. Наступна заявка через 3 хвилини', 'Submitted — wait for HR. Next application in 3 minutes'), 'g'); rerender(); } else toast(vacancyWindow().open ? T('Не хватает документов', 'Бракує документів', 'Documents missing') : T('Подождите перед следующей заявкой', 'Зачекайте перед наступною заявкою', 'Wait before the next application'), 'r'); },
-    doc: (k) => { const r = orderDoc(k); if (r.ok) { sfx('ok'); toast(T(`Оформляется: ${L(DOCS[k].n)}`, `Оформлюється: ${L(DOCS[k].n)}`, `In progress: ${L(DOCS[k].n)}`), 'g'); } else if (r.msg) toast(r.msg, 'r'); rerender(); },
-    interview: async (id) => { const r = await playMini('interview', { title: T('Собеседование', 'Співбесіда', 'Interview'), pass: 0.55 }); if (r.quit) return; const ok = interviewResult(id, r.score); toast(ok ? T('Вам сделали оффер!', 'Вам зробили офер!', 'You got an offer!') : T('Увы, отказ', 'На жаль, відмова', 'Sorry, rejected'), ok ? 'g' : 'r'); rerender(); },
+    doc: (k) => { if (!isAt('gov')) return toast(T('Документы оформляют в Правительстве: Карта → Правительство', 'Документи оформлюють в Уряді: Мапа → Уряд', 'Papers are issued at the Government building: Map → Government'), 'r'); const r = orderDoc(k); if (r.ok) { sfx('ok'); toast(T(`Оформляется: ${L(DOCS[k].n)}`, `Оформлюється: ${L(DOCS[k].n)}`, `In progress: ${L(DOCS[k].n)}`), 'g'); } else if (r.msg) toast(r.msg, 'r'); rerender(); },
+    interview: async (id) => { if (!isAt('work')) return toast(T('Собеседование — в Центре занятости: Карта → Центр занятости', 'Співбесіда — у Центрі зайнятості: Мапа → Центр зайнятості', 'The interview is at the Job centre: Map → Job centre'), 'r'); const r = await playMini('interview', { title: T('Собеседование', 'Співбесіда', 'Interview'), pass: 0.55 }); if (r.quit) return; const ok = interviewResult(id, r.score); toast(ok ? T('Вам сделали оффер!', 'Вам зробили офер!', 'You got an offer!') : T('Увы, отказ', 'На жаль, відмова', 'Sorry, rejected'), ok ? 'g' : 'r'); rerender(); },
     accept: async (id) => { if (G.s.job.cur && !(await confirmBox(T('Сменить работу?', 'Змінити роботу?', 'Switch jobs?'), T('Текущая должность будет потеряна.', 'Поточна посада буде втрачена.', 'You’ll lose your current rank.')))) return; acceptOffer(id); sfx('win'); go('main'); },
     quit: async () => { if (await confirmBox(T('Уволиться?', 'Звільнитися?', 'Quit?'), '', T('Уволиться', 'Звільнитися', 'Quit'), undefined, true)) { quitJob(); rerender(); } },
     shift: async () => {

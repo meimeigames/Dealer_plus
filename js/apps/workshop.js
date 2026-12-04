@@ -16,6 +16,7 @@ import { choose } from '../ui/shell.js';
 import { playMini } from '../mini/engine.js';
 import { legitFlow, regName, regColors } from './common.js';
 import { sfx } from '../ui/sfx.js';
+import { atHome, isAt } from '../game/city.js';
 
 const GAME_LABEL = {
   screen: ['Установите новый дисплей ровно в рамку', 'Встановіть новий дисплей рівно в рамку', 'Fit the new screen precisely'],
@@ -167,7 +168,7 @@ export const repairApp = {
       sfx('ok'); toast(T(`Снято деталей: ${kinds.length}`, `Знято деталей: ${kinds.length}`, `Parts recovered: ${kinds.length}`), 'g');
       go('parts');
     },
-    master: async (id, el) => { const it = getItem(id); const r = masterRepair(it, el.dataset.w); if (r.ok) { sfx('ok'); toast(T('Отдали мастеру', 'Віддали майстру', 'Sent to the technician'), 'g'); } else if (r.msg) toast(r.msg, 'r'); rerender(); },
+    master: async (id, el) => { if (!isAt('mall')) return toast(T('Мастеру вещь нужно отнести: Карта → ТЦ → Мастерская', 'Майстру річ треба віднести: Мапа → ТЦ → Майстерня', 'Bring it to the technician: Map → Mall → Repair shop'), 'r'); const it = getItem(id); const r = masterRepair(it, el.dataset.w); if (r.ok) { sfx('ok'); toast(T('Отдали мастеру', 'Віддали майстру', 'Sent to the technician'), 'g'); } else if (r.msg) toast(r.msg, 'r'); rerender(); },
     clean: async (id) => { const it = getItem(id); const r = await playMini('scrub', { title: T('Чистка', 'Чистка', 'Cleaning'), item: it, pass: 0.5 }); if (r.quit) return; cleanItem(it, r.score); toast(T('Как новенькое!', 'Як новеньке!', 'Good as new!'), 'g'); rerender(); },
     diag: (id) => { const it = getItem(id); if (diagnose(it)) { sfx('ok'); toast(T('Диагностика готова', 'Діагностика готова', 'Diagnostics done'), 'g'); } else toast(T('Не хватает денег', 'Не вистачає грошей', 'Not enough money'), 'r'); rerender(); },
     grade: (id) => { const r = sendToGrading(getItem(id)); toast(r.ok ? T('Отправлено на грейдинг', 'Відправлено на грейдинг', 'Sent for grading') : r.msg || '', r.ok ? 'g' : 'r'); rerender(); },

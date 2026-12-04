@@ -12,6 +12,7 @@ import { morphHTML } from './morph.js';
 import { renderHomeScreen, homeActions, initHome, HOME } from './home.js';
 import { isInstalled, vpnActive } from '../game/phone.js';
 import { APP_META } from '../data/appmeta.js';
+import { townLine } from '../game/city.js';
 
 export const UI = { app: null, view: 'main', params: {}, stack: [], apps: {}, list: [], dock: [], scroll: {} };
 export function registerApps(list, dock) { UI.list = list; UI.dock = dock; for (const a of list) UI.apps[a.id] = a; }
@@ -38,7 +39,7 @@ export function renderStatus() {
   const city = CITY[s.player.city];
   const c = countryOf(s.player.city);
   const bars = [4, 6, 8, 11].map((h, i) => `<i style="height:${h}px;opacity:${i < 3 + (s.energy > 50 ? 1 : 0) ? 1 : 0.3}"></i>`).join('');
-  el.innerHTML = `<span class="st-time">${gameClock()}</span><span class="st-day">${T('Д', 'Д', 'D')}${dayNum()}</span><span class="st-mid">${s.travel ? '✈ ' + T('в пути', 'в дорозі', 'travelling') : `${c.flag} ${esc(L(city.name))}`}</span><span class="st-net">${bars}</span>${s.sick && s.sick.until > s.t ? '<span class="st-sick" title="sick">🤢</span>' : ''}<span class="st-en" title="energy"><b><i style="width:${clamp(s.energy, 3, 100)}%;background:${s.energy < 20 ? 'var(--red)' : s.energy < 45 ? 'var(--yel)' : 'var(--acc)'}"></i></b></span>`;
+  el.innerHTML = `<span class="st-time">${gameClock()}</span><span class="st-day">${T('Д', 'Д', 'D')}${dayNum()}</span><span class="st-mid">${s.travel ? '✈ ' + T('в пути', 'в дорозі', 'travelling') : townLine() || `${c.flag} ${esc(L(city.name))}`}</span><span class="st-net">${bars}</span>${s.sick && s.sick.until > s.t ? '<span class="st-sick" title="sick">🤢</span>' : ''}<span class="st-en" title="energy"><b><i style="width:${clamp(s.energy, 3, 100)}%;background:${s.energy < 20 ? 'var(--red)' : s.energy < 45 ? 'var(--yel)' : 'var(--acc)'}"></i></b></span>`;
 }
 
 // ---------------------------------------------------------------- home screen

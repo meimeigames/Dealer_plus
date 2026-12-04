@@ -40,6 +40,7 @@ import { fmt } from '../core/money.js';
 import { onlineTick } from './online.js';
 import { bannedTick, bannedAdsTick } from './banned.js';
 import { burnTick } from './shadow.js';
+import { cityTick } from './city.js';
 
 let timer = null;
 let paused = false;
@@ -192,6 +193,7 @@ export function tick(fast = false) {
   supTick();
   supportTick();
   phoneTick();
+  cityTick();
   deliveriesTick();
   workshopTick();
   contTick();

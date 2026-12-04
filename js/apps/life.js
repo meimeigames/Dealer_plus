@@ -31,6 +31,7 @@ import { playMini } from '../mini/engine.js';
 import { PK, PDOCS, ARGS, argLabel, offers, findOffer, canHere, negOf, argue, refuseRaise, agree, take, docState, orderPDoc, startBuild, release, pstate, wealthAsk, parkSlots, builtSlots, week as pkWeek, MAP_KINDS, lotMap, seenOf, lookAt, walkMins, sellSpot, sellPrice } from '../game/parking.js';
 import { wt } from '../core/wait.js';
 import { dumpCard, digDumpster } from './work.js';
+import { cityState, places, placeById, placeName, trips, goTo, atHome, isAt, outingsLeft, OUT_PER_DAY, MODES as TMODES, busPass, passPrice, buyPass, meetOf, meetDone } from '../game/city.js';
 
 // ---------------------------------------------------------------- PROFILE
 function profMain() {
@@ -453,6 +454,7 @@ export const travelApp = {
     tcat: (v) => { TV.cat = v; rerender(); },
     tsort: (v) => { TV.sort = v; rerender(); },
     trip: async (to, el) => {
+      if (!isAt('station')) return toast(T('Уезжают с вокзала / из аэропорта: дойдите туда (Карта → Вокзал)', 'Їдуть із вокзалу / з аеропорту: дійдіть туди (Мапа → Вокзал)', 'You leave from the station / airport: get there first (Map → Station)'), 'r');
       const s = G.s; const mode = el.dataset.w;
       const here = s.inv.filter((i) => (i.loc || s.player.city) === s.player.city && !isVehicle(i) && !i.shop && !i.listed);
       let picked = [];
@@ -491,44 +493,125 @@ function fleaFeed() {
   }
   return s.flea;
 }
-const POIS = [
-  { id: 'flea', x: 22, y: 30, e: '🧺', n: ['Барахолка', 'Барахолка', 'Flea market'] },
-  { id: 'pawn', x: 60, y: 22, e: '💍', n: ['Ломбард', 'Ломбард', 'Pawn shop'], app: 'pawn' },
-  { id: 'dump', x: 80, y: 62, e: '🗑️', n: ['Мусорки', 'Смітники', 'Dumpsters'] },
-  { id: 'mall', x: 46, y: 52, e: '🛍', n: ['ТЦ', 'ТЦ', 'Mall'], app: 'shop' },
-  { id: 'auc', x: 70, y: 40, e: '🔨', n: ['Аукционный дом', 'Аукціонний дім', 'Auction house'], app: 'auction' },
-  { id: 'work', x: 30, y: 70, e: '💼', n: ['Центр занятости', 'Центр зайнятості', 'Job center'], app: 'jobs' },
-  { id: 'fix', x: 14, y: 52, e: '🔧', n: ['Мастерская', 'Майстерня', 'Workshop'], app: 'repair' },
-  { id: 'bank', x: 52, y: 80, e: '🏦', n: ['Банк', 'Банк', 'Bank'], app: 'bank' },
-  { id: 'station', x: 86, y: 86, e: '🚉', n: ['Вокзал / аэропорт', 'Вокзал / аеропорт', 'Station / airport'], app: 'travel' },
-  { id: 'home', x: 12, y: 86, e: '🏠', n: ['Дом', 'Дім', 'Home'], app: 'profile' },
-  { id: 'realty', x: 88, y: 18, e: '🏢', n: ['Агентство недвижимости', 'Агенція нерухомості', 'Realty agency'], app: 'realty' },
-];
-function mapMain() {
-  const s = G.s;
-  const cid = s.player.city;
+// ---------------------------------------------------------------- CITY MAP: walk to places, see where you are
+// (core: game/city.js). No list — tap an icon on the map; a sheet shows how to get there (on foot / bus / taxi / car).
+const MV = { sec: '' };
+function mapSvg() {
+  const s = G.s, cid = s.player.city, st = cityState();
   const rng = new RNG('map' + cid);
   let roads = '';
   for (let i = 0; i < 7; i++) roads += `<path d="M0 ${rng.int(0, 100)} Q ${rng.int(20, 80)} ${rng.int(0, 100)} 100 ${rng.int(0, 100)}" stroke="#24344a" stroke-width="${rng.int(2, 4)}" fill="none"/>`;
   for (let i = 0; i < 5; i++) roads += `<path d="M${rng.int(0, 100)} 0 Q ${rng.int(0, 100)} ${rng.int(30, 70)} ${rng.int(0, 100)} 100" stroke="#24344a" stroke-width="${rng.int(2, 3)}" fill="none"/>`;
   const river = `<path d="M-5 ${rng.int(40, 60)} C 30 ${rng.int(20, 80)}, 70 ${rng.int(20, 80)}, 105 ${rng.int(40, 60)}" stroke="#123a5a" stroke-width="7" fill="none" opacity=".8"/>`;
-  const blocks = Array.from({ length: 26 }, () => `<rect x="${rng.int(0, 95)}" y="${rng.int(0, 95)}" width="${rng.int(4, 10)}" height="${rng.int(4, 9)}" rx="1" fill="#16222f"/>`).join('');
-  return `<div class="mapwrap scanlines"><svg viewBox="0 0 100 100">${blocks}${river}${roads}${POIS.map((p) => `<g class="poi" data-a="poi" data-v="${p.id}"><circle cx="${p.x}" cy="${p.y}" r="5.5" fill="#0b1018" stroke="#2ef2a0" stroke-width=".6"/><text x="${p.x}" y="${p.y + 2}" font-size="5.5" text-anchor="middle">${p.e}</text></g>`).join('')}<circle cx="50" cy="50" r="1.6" fill="#4da3ff"><animate attributeName="r" values="1.4;2.6;1.4" dur="1.6s" repeatCount="indefinite"/></circle></svg></div>
-    <div class="small m mt mb">📍 ${countryOf(cid).flag} ${esc(cityName())}</div>
-    ${POIS.map((p) => `<div class="list-item" data-a="poi" data-v="${p.id}"><div style="font-size:28px;width:44px;text-align:center">${p.e}</div><div class="grow"><div class="t">${esc(L(p.n))}</div></div>${icon('back', 'style="width:18px;transform:rotate(180deg);color:var(--mute)"')}</div>`).join('')}`;
+  const parks = Array.from({ length: 4 }, () => `<circle cx="${rng.int(5, 95)}" cy="${rng.int(5, 95)}" r="${rng.int(4, 8)}" fill="#12301f" opacity=".7"/>`).join('');
+  const blocks = Array.from({ length: 34 }, () => `<rect x="${rng.int(0, 95)}" y="${rng.int(0, 95)}" width="${rng.int(4, 10)}" height="${rng.int(4, 9)}" rx="1" fill="#16222f"/>`).join('');
+  const pl = places();
+  const cur = st.walk ? null : (st.at || 'home');
+  let path = '';
+  if (st.walk) {
+    const a = st.walk.fx != null ? { x: st.walk.fx, y: st.walk.fy } : placeById(st.walk.from) || placeById('home'), b = placeById(st.walk.to);
+    if (a && b) {
+      const k = clamp((s.t + (G.frac || 0) - st.walk.start) / Math.max(1, st.walk.until - st.walk.start), 0, 1);
+      path = `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#2ef2a0" stroke-width=".9" stroke-dasharray="2 1.6" opacity=".9"/><circle class="map-me" data-walkdot="1" cx="${a.x + (b.x - a.x) * k}" cy="${a.y + (b.y - a.y) * k}" r="2.2" fill="#2ef2a0"/>`;
+    }
+  }
+  const icons = pl.map((p) => {
+    const here = p.id === cur, meet = !!p.meet;
+    return `<g class="poi${here ? ' here' : ''}${meet ? ' meet' : ''}" data-a="poi" data-v="${p.id}"><circle cx="${p.x}" cy="${p.y}" r="${here ? 6.4 : 5.6}" fill="${meet ? '#3a1d10' : '#0b1018'}" stroke="${here ? '#ffd34d' : meet ? '#ff8a3d' : '#2ef2a0'}" stroke-width="${here ? 1 : 0.6}"/><text x="${p.x}" y="${p.y + 2.1}" font-size="5.6" text-anchor="middle">${p.e}</text><text x="${p.x > 70 ? Math.min(p.x + 6, 99) : p.x < 30 ? Math.max(p.x - 6, 1) : p.x}" y="${p.y + 10}" font-size="2.9" text-anchor="${p.x > 70 ? 'end' : p.x < 30 ? 'start' : 'middle'}" fill="#cfe" class="poi-n">${esc(L(p.n))}</text></g>`;
+  }).join('');
+  return `<svg viewBox="0 0 100 100" class="citymap">${parks}${blocks}${river}${roads}${path}${icons}</svg>`;
+}
+function mapHead() {
+  const st = cityState();
+  const pass = busPass() ? `<span class="tag g">🚌 ${T('проездной', 'проїзний', 'bus pass')}</span>` : `<button class="btn xs dark" data-a="buypass">🚌 ${T('Проездной', 'Проїзний', 'Bus pass')} · ${fmt(passPrice())}</button>`;
+  const where = st.walk ? `${TMODES[st.walk.mode].ic} ${T('В пути', 'У дорозі', 'On the way')}: <b>${esc(placeName(st.walk.to))}</b>` : st.at ? `📍 ${T('Вы здесь', 'Ви тут', 'You are at')}: <b>${esc(placeName(st.at))}</b>` : `🏠 ${T('Вы дома', 'Ви вдома', 'You are home')}`;
+  return `<div class="map-head"><div>${where}<div class="small m">${countryOf(G.s.player.city).flag} ${esc(cityName())} · ${T('выходов сегодня', 'виходів сьогодні', 'outings left today')}: <b>${outingsLeft()}/${OUT_PER_DAY}</b></div></div>${pass}</div>`;
+}
+function walkCard() {
+  const st = cityState(), w = st.walk;
+  return `<div class="card walkcard"><div class="row between"><b>${TMODES[w.mode].ic} ${T('Идёте', 'Йдете', 'Heading to')}: ${esc(placeName(w.to))}</b><span class="mono" data-cd="${w.until}"></span></div><div class="bar mt"><i class="walkbar" data-bar-from="${w.start}" data-bar-to="${w.until}" style="width:0%"></i></div><div class="small m mt">${T('Телефоном пользоваться можно, а продавать — только из дома.', 'Телефоном користуватися можна, а продавати — тільки з дому.', 'You can use the phone, but you can only sell from home.')}</div></div>`;
+}
+// the panel of the place you are at
+function placePanel() {
+  const st = cityState(), id = st.at;
+  if (!id) return `<div class="card small m">🏠 ${T('Дома можно продавать: выставлять вещи, отправлять посылки. Встречи с покупателями появляются точками 📍 на карте — к ним нужно дойти. Нажмите на место на карте, чтобы пойти.', 'Удома можна продавати: виставляти речі, надсилати посилки. Зустрічі з покупцями зʼявляються точками 📍 на мапі — до них треба дійти. Натисніть на місце на мапі, щоб піти.', 'At home you can sell: list items, ship parcels. Buyer meetings show up as 📍 dots on the map — you have to walk there. Tap a place on the map to go.')}</div>`;
+  const p = placeById(id);
+  const foot = `<div class="btns mt"><button class="btn" data-a="gohome">🏠 ${T('Домой', 'Додому', 'Home')}</button><button class="btn dark" data-a="mapinfo">🗺 ${T('Куда ещё — нажмите на карту', 'Куди ще — натисніть на мапу', 'Somewhere else — tap the map')}</button></div>`;
+  const openBtn = (app, label) => `<button class="btn block mt" data-a="open" data-v="${app}">${label}</button>`;
+  let h = `<h3 class="sec">${p?.e || ''} ${esc(p ? L(p.n) : '')}</h3>`;
+  if (p?.meet) h += meetPanel(p.meet);
+  else if (id === 'flea') h += fleaView();
+  else if (id === 'dump') h += dumpCard();
+  else if (id === 'pawn') h += pawnMain();
+  else if (id === 'mall') h += mallPanel();
+  else if (id === 'auc') h += `<p class="p">${T('Здесь торги, а выигранные лоты забирают на месте — или ждите долгую доставку.', 'Тут торги, а виграні лоти забирають на місці — або чекайте довгу доставку.', 'Auctions are held here; you collect won lots on the spot — or wait for a long delivery.')}</p>${openBtn('auction', '🔨 ' + T('Открыть аукцион', 'Відкрити аукціон', 'Open auctions'))}`;
+  else if (id === 'work') h += `<p class="p">${T('Собеседования проходят здесь. Откликаться можно из приложения.', 'Співбесіди проходять тут. Відгукуватися можна із застосунку.', 'Interviews happen here. You can apply from the app.')}</p>${openBtn('jobs', '💼 ' + T('Вакансии и собеседования', 'Вакансії та співбесіди', 'Jobs and interviews'))}`;
+  else if (id === 'gov') h += `<p class="p">${T('Справки, лицензии, разрешения и права оформляют здесь.', 'Довідки, ліцензії, дозволи й права оформлюють тут.', 'Certificates, licences, permits and driving licences are issued here.')}</p>${openBtn('gov', '🏛 ' + T('Госуслуги', 'Держпослуги', 'Gov services'))}${openBtn('jobs', '📄 ' + T('Документы (права, медкнижка…)', 'Документи (права, медкнижка…)', 'Papers (licence, health cert…)'))}`;
+  else if (id === 'bank') h += `<p class="p">${T('Отделение банка: вопросы налоговой и разблокировка карт — только лично.', 'Відділення банку: питання податкової й розблокування карток — тільки особисто.', 'A bank branch: tax questions and card unblocking are done in person.')}</p>${openBtn('bank', '🏦 ' + T('Банк', 'Банк', 'Bank'))}`;
+  else if (id === 'station') h += `<p class="p">${T('Билеты можно купить в приложении, но уезжают отсюда.', 'Квитки можна купити в застосунку, але їдуть звідси.', 'Tickets can be bought in the app, but you leave from here.')}</p>${openBtn('travel', '🚉 ' + T('Поездки', 'Поїздки', 'Trips'))}`;
+  else if (id === 'realty') h += `<p class="p">${T('Агент подберёт жильё лучше и выгоднее, чем в объявлениях.', 'Агент підбере житло краще й вигідніше, ніж в оголошеннях.', 'An agent finds better, cheaper places than the listings.')}</p>${openBtn('realty', '🏢 ' + T('Недвижимость', 'Нерухомість', 'Real estate'))}`;
+  return `<div class="placepanel">${h}${foot}</div>`;
+}
+// ТЦ: sections
+function mallPanel() {
+  const sec = MV.sec;
+  const secs = [['shop', '🛒', T('Магазин', 'Магазин', 'Store')], ['food', '🍔', T('Фуд‑корт', 'Фуд‑корт', 'Food court')], ['rest', '🍽', T('Ресторан', 'Ресторан', 'Restaurant')], ['pharm', '💊', T('Аптека', 'Аптека', 'Pharmacy')], ['fix', '🔧', T('Мастерская', 'Майстерня', 'Repair shop')]];
+  let h = `<div class="mall-secs">${secs.map(([k, ic, n]) => `<button class="mall-sec ${sec === k ? 'on' : ''}" data-a="msec" data-v="${k}"><span>${ic}</span>${n}</button>`).join('')}</div>`;
+  const foodList = (pred) => FOOD.filter(pred).map((f) => `<div class="list-item"><div style="font-size:26px;width:40px;text-align:center">${f.icon}</div><div class="grow"><div class="t">${esc(L(f.n))}</div><div class="s">+${f.food} 🍔${f.energy ? ` +${f.energy} ⚡` : ''}</div></div><button class="btn xs" data-a="malleat" data-v="${f.id}">${fmt(foodPrice(f))}</button></div>`).join('');
+  if (sec === 'shop') h += `<p class="p">${T('Техника, контейнеры, опт и коробки — всё в одном месте.', 'Техніка, контейнери, опт і коробки — усе в одному місці.', 'Tech, containers, wholesale and boxes in one place.')}</p><button class="btn block" data-a="open" data-v="shop">🛒 ${T('Открыть магазин', 'Відкрити магазин', 'Open the store')}</button>`;
+  else if (sec === 'food') h += foodList((f) => (f.junk || 0) >= 0.5 && !f.home);
+  else if (sec === 'rest') h += foodList((f) => (f.healthy || 0) > 0 && !f.home || f.id === 'canteen');
+  else if (sec === 'pharm') h += foodList((f) => f.meds);
+  else if (sec === 'fix') h += `<p class="p">${T('Мастер починит вещь за деньги и время — отдайте её здесь. Дома чинить можно самому, если есть инструменты и запчасти.', 'Майстер полагодить річ за гроші й час — віддайте її тут. Удома лагодити можна самому, якщо є інструменти й запчастини.', 'A technician fixes things for money and time — hand them over here. At home you can repair yourself if you have tools and parts.')}</p><button class="btn block" data-a="open" data-v="repair">🔧 ${T('Отдать мастеру', 'Віддати майстру', 'Hand to the technician')}</button>`;
+  else h += `<p class="small m">${T('Выберите отдел.', 'Оберіть відділ.', 'Pick a section.')}</p>`;
+  return h;
+}
+// a buyer waiting at a dot on the map
+function meetPanel(m) {
+  if (m.done) return `<div class="card">✅ ${T('Сделка закрыта. Куда дальше?', 'Угоду закрито. Куди далі?', 'Deal done. Where next?')}</div>`;
+  return `<div class="card"><div class="row"><div style="font-size:30px">🤝</div><div class="grow"><b>${esc(m.who)}</b><div class="small m">${esc(m.title)}</div><div class="small">${T('Ждёт ещё', 'Чекає ще', 'Waits for')} <span data-cd="${m.until}" data-fmt="long"></span></div></div></div><button class="btn block mt" data-a="meetgo" data-v="${m.id}">${T('Подойти и продать', 'Підійти й продати', 'Walk up and sell')}</button></div>`;
 }
 function fleaView() {
   const f = fleaFeed();
   return `<p class="p">${T('На барахолке всё дешевле, а продавцы любят поторговаться. Иногда среди хлама попадаются сокровища.', 'На барахолці все дешевше, а продавці люблять поторгуватися.', 'Everything’s cheaper here and sellers love to haggle. Treasures hide among junk.')} ⟳ <span data-cd="${f.refreshAt}"></span></p>` + f.items.filter((x) => !x.sold).map((x) => `<div class="card"><div class="row"><div class="th" style="width:84px;height:84px;border-radius:14px;overflow:hidden;flex:none">${img(x.item, { tilt: true })}</div><div class="grow"><b>${esc(itemTitle(x.item))}</b><div class="small m">${esc(itemSub(x.item))}</div>${tags(x.item)}<div class="price-big" style="font-size:22px">${fmt(x.price)}</div></div></div><div class="btns">${!x.haggled ? `<button class="btn dark sm" data-a="haggle" data-v="${x.id}">🎯 ${T('Торговаться', 'Торгуватися', 'Haggle')}</button>` : ''}<button class="btn sm" data-a="fbuy" data-v="${x.id}">${T('Купить', 'Купити', 'Buy')}</button></div></div>`).join('');
 }
+function mapMain() {
+  const st = cityState();
+  return `${mapHead()}<div class="mapwrap scanlines">${mapSvg()}</div>${st.walk ? walkCard() : placePanel()}`;
+}
+// a sheet with the ways to get to a place from where you are
+async function tripSheet(id) {
+  const p = placeById(id); if (!p) return;
+  const st = cityState();
+  if (st.walk) return toast(T('Вы уже в пути — сначала дойдите', 'Ви вже в дорозі — спершу дійдіть', 'You are on the way — get there first'), 'r');
+  if ((st.at || 'home') === id) return toast(T('Вы уже здесь', 'Ви вже тут', 'You are already here'));
+  const opts = trips(id).map((t) => ({ v: t.mode, label: `${TMODES[t.mode].ic} ${L(TMODES[t.mode].n)} · ${t.mins} ${T('мин', 'хв', 'min')}${t.price ? ' · ' + fmt(t.price) : ''}`, sub: t.why || (t.mode === 'walk' ? `${t.km} ${T('км', 'км', 'km')}` : t.mode === 'bus' ? T('−20 % по проездному', '−20 % за проїзним', '−20 % with a pass') : t.mode === 'taxi' ? T('−20 %, но дорого', '−20 %, але дорого', '−20 %, but pricey') : T('−50 %, нужны права', '−50 %, потрібні права', '−50 %, needs a licence')), dis: !!t.why, cls: t.why ? 'ghost' : 'dark' }));
+  const leaving = atHome() && id !== 'home';
+  const v = await choose(`${p.e} ${L(p.n)}`, opts, leaving ? T(`Выход из дома: осталось ${outingsLeft()} из ${OUT_PER_DAY} на сегодня`, `Вихід з дому: лишилося ${outingsLeft()} з ${OUT_PER_DAY} на сьогодні`, `Leaving home: ${outingsLeft()} of ${OUT_PER_DAY} outings left today`) : '');
+  if (!v) return;
+  const r = goTo(id, v);
+  if (!r.ok) return toast(r.msg, 'r');
+  sfx('tap'); MV.sec = '';
+  toast(T(`В пути: ${r.mins} мин`, `У дорозі: ${r.mins} хв`, `On the way: ${r.mins} min`));
+  rerender();
+}
 export const mapApp = {
   id: 'map', glyph: 'map', lvl: 1,
   name: ['Карта', 'Мапа', 'Map'], colors: ['#2fbf71', '#16804a'],
-  views: { main: mapMain, flea: fleaView, dump: () => dumpCard() },
-  title: (v) => (v === 'flea' ? T('Барахолка', 'Барахолка', 'Flea market') : v === 'dump' ? T('Мусорки', 'Смітники', 'Dumpsters') : T('Карта города', 'Мапа міста', 'City map')),
+  views: { main: mapMain },
+  title: () => T('Карта города', 'Мапа міста', 'City map'),
   actions: {
-    poi: (v) => { const p = POIS.find((x) => x.id === v); if (p.id === 'flea' || p.id === 'dump') go(p.id); else openApp(p.app); },
+    poi: (v) => tripSheet(v),
+    gohome: () => tripSheet('home'),
+    mapinfo: () => toast(T('Нажмите на любое место на карте', 'Натисніть на будь‑яке місце на мапі', 'Tap any place on the map')),
+    buypass: async () => { if (!(await confirmBox(T('Проездной на неделю', 'Проїзний на тиждень', 'Weekly bus pass'), T(`${fmt(passPrice())} — на 7 дней. По проездному дорога на 20 % быстрее.`, `${fmt(passPrice())} — на 7 днів. За проїзним дорога на 20 % швидша.`, `${fmt(passPrice())} for 7 days. Trips are 20 % faster with it.`), T('Купить', 'Купити', 'Buy')))) return; const r = buyPass(); toast(r.ok ? T('Проездной куплен', 'Проїзний куплено', 'Pass bought') : r.msg, r.ok ? 'g' : 'r'); rerender(); },
+    msec: (v) => { MV.sec = MV.sec === v ? '' : v; rerender(); },
+    malleat: (id) => { if (!isAt('mall')) return; const f0 = FOOD.find((f) => f.id === id); const r = eat(f0); if (r.ok) { sfx('ok'); toast(r.meds ? T('Полегчало', 'Полегшало', 'Feeling better') : T('Вкусно!', 'Смачно!', 'Yum!'), 'g'); } else toast(r.msg, 'r'); refreshAll(); },
+    meetgo: async (id) => { const m = meetOf(id); if (!m || m.done || !isAt(id)) return; if (m.tg) { const tg = await import('./telega.js'); await tg.tgApp.actions.tgmeetNow(m.tg); } else { const mk = await import('./market.js'); await mk.default.actions.meetNow(m.chat); } meetDone(id); rerender(); },
     dig: () => digDumpster(),
+    pt: (...a) => pawnApp.actions.pt(...a),
+    pbuy2: (...a) => pawnApp.actions.pbuy2(...a),
+    psell: (...a) => pawnApp.actions.psell(...a),
     haggle: async (id) => {
       const x = fleaFeed().items.find((y) => y.id === id);
       const { playMini } = await import('../mini/engine.js');
@@ -562,12 +645,12 @@ function pawnMain() {
   return tabs + `<p class="p">${T('Мгновенные деньги: ломбард платит около половины рыночной цены.', 'Миттєві гроші: ломбард платить близько половини ринкової ціни.', 'Instant cash at about half market value.')}</p>` + (items.length ? items.map((it) => row(it, `<button class="btn xs" data-a="psell" data-v="${it.id}">${fmt(itemValue(it, s.player.city, 'known') * 0.48)}</button>`, esc(itemSub(it)), '', '')).join('') : empty('archive', T('Нечего сдать', 'Нічого здати', 'Nothing to pawn')));
 }
 export const pawnApp = {
-  id: 'pawn', glyph: 'coin', lvl: 1,
+  id: 'pawn', glyph: 'coin', lvl: 1, hidden: true, // the pawn shop is a place on the city map now
   name: ['Ломбард', 'Ломбард', 'Pawn shop'], colors: ['#d4a017', '#8a6a0a'],
-  views: { main: pawnMain },
+  views: { main: () => (isAt('pawn') ? pawnMain() : `<div class="card">💍 ${T('В ломбард нужно прийти лично: Карта → Ломбард.', 'До ломбарду треба прийти особисто: Мапа → Ломбард.', 'Go to the pawn shop in person: Map → Pawn shop.')}</div><button class="btn block mt" data-a="open" data-v="map">🗺 ${T('Открыть карту', 'Відкрити мапу', 'Open the map')}</button>`) },
   actions: {
     pt: (v) => { PW.tab = v; rerender(); },
-    pbuy2: async (id) => { const x = pawnShop().items.find((y) => y.id === id); if (!x || !(await confirmBox(itemTitle(x.item), fmt(x.price), T('Купить', 'Купити', 'Buy')))) return; const r = buyPawn(x); toast(r.ok ? T('Куплено!', 'Куплено!', 'Bought!') : r.msg, r.ok ? 'g' : 'r'); if (r.ok) sfx('cash'); rerender(); },
-    psell: async (id, el, ev) => { ev.stopPropagation(); const it = getItem(id); if (!(await confirmBox(T('Сдать в ломбард?', 'Здати в ломбард?', 'Pawn it?'), esc(itemTitle(it))))) return; const v = pawnSell(id); sfx('cash'); toast(`+${fmt(v)}`, 'g'); rerender(); },
+    pbuy2: async (id) => { if (!isAt('pawn')) return toast(T('Купить можно только в самом ломбарде', 'Купити можна лише в самому ломбарді', 'Only at the pawn shop itself'), 'r'); const x = pawnShop().items.find((y) => y.id === id); if (!x || !(await confirmBox(itemTitle(x.item), fmt(x.price), T('Купить', 'Купити', 'Buy')))) return; const r = buyPawn(x); toast(r.ok ? T('Куплено!', 'Куплено!', 'Bought!') : r.msg, r.ok ? 'g' : 'r'); if (r.ok) sfx('cash'); rerender(); },
+    psell: async (id, el, ev) => { ev?.stopPropagation(); if (!isAt('pawn')) return toast(T('Сдать вещь можно только в самом ломбарде', 'Здати річ можна лише в самому ломбарді', 'Only at the pawn shop itself'), 'r'); const it = getItem(id); if (!(await confirmBox(T('Сдать в ломбард?', 'Здати в ломбард?', 'Pawn it?'), esc(itemTitle(it))))) return; const v = pawnSell(id); sfx('cash'); toast(`+${fmt(v)}`, 'g'); rerender(); },
   },
 };

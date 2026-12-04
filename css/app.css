@@ -1764,3 +1764,22 @@ body.kb-open #homebar { display: none; }
 .ic.dling .dlr i { width: 54%; aspect-ratio: 1; border-radius: 50%; background: conic-gradient(rgba(255,255,255,.95) calc(var(--p) * 1%), rgba(255,255,255,.22) 0); -webkit-mask: radial-gradient(circle, transparent 54%, #000 56%); mask: radial-gradient(circle, transparent 54%, #000 56%); box-shadow: 0 0 0 2px rgba(0,0,0,.25); transition: background .9s linear; }
 
 .tgx-archrow .tgx-ava { font-size: 20px; }
+
+/* ---- city map: places, trips, where you are */
+.map-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; font-size: 14px; }
+.map-head .tag { white-space: nowrap; }
+.citymap { width: 100%; display: block; }
+.citymap .poi { cursor: pointer; }
+.citymap .poi text { pointer-events: none; }
+.citymap .poi-n { font-family: var(--mono); paint-order: stroke; stroke: #0b1018; stroke-width: .8px; }
+.citymap .poi.here circle { filter: drop-shadow(0 0 2px #ffd34d); }
+.citymap .poi.meet circle { animation: meetpulse 1.6s ease-in-out infinite; }
+@keyframes meetpulse { 50% { stroke-width: 1.4; } }
+.citymap .map-me { filter: drop-shadow(0 0 2px #2ef2a0); }
+.walkcard { border: 1px solid rgba(46,242,160,.4); }
+.walkcard .walkbar { background: #2ef2a0; transition: width 1s linear; }
+.placepanel { margin-top: 12px; }
+.mall-secs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 10px; }
+.mall-sec { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px; border-radius: 12px; background: var(--card, #151c26); border: 1px solid rgba(255,255,255,.08); font-size: 10.5px; color: inherit; }
+.mall-sec span { font-size: 22px; }
+.mall-sec.on { border-color: #2ef2a0; background: rgba(46,242,160,.12); }

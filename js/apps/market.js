@@ -27,6 +27,7 @@ import { useEnergy, hasEnergy } from '../game/needs.js';
 import { bargainQuote, bargainAfterInspect, quickDiscount, showPoints, applyShow } from '../game/viewing.js';
 import { DEFECTS } from '../data/catalog.js';
 import { defectName } from '../game/items.js';
+import { cityState, addMeet } from '../game/city.js';
 
 const F = { q: '', cat: 'all', sort: 'new' };
 const SORTS = { new: ['Сначала новые', 'Спочатку нові', 'Newest first'], cheap: ['Дешевле', 'Дешевше', 'Cheapest'], exp: ['Дороже', 'Дорожче', 'Most expensive'], deal: ['Выгодные', 'Вигідні', 'Best deals'] };
@@ -276,7 +277,17 @@ export default {
     counter: async (id) => { const c = chat(id); const p = await askPrice({ title: T('Ваша цена', 'Ваша ціна', 'Your price'), value: nicePrice((c.offer + c.ask) / 2), min: 1, max: c.ask * 1.5 }); if (p) { chatCounter(c, p); sfx('tap'); rerender(); } },
     persuade: async (id) => { const c = chat(id); const r = await playMini('timing', { title: T('Торг: убеждение', 'Торг: переконання', 'Haggle: persuade'), rounds: 2, label: T('Попадите в зелёную зону — аргумент сработает', 'Влучте в зелену зону — аргумент спрацює', 'Hit the green zone to land your argument') }); if (!r.quit) chatPersuade(c, r.score); rerender(); },
     ship: async (id) => { const c = chat(id); const r = await playMini('pack', { title: T('Упаковка', 'Пакування', 'Packing'), pass: 0.5 }); if (completeSale(c, 'ship', r.quit ? 0.3 : r.score) === 'busted') { sfx('lose'); toast(T('🚔 Посылку задержала полиция', '🚔 Посилку затримала поліція', '🚔 The police stopped the parcel'), 'r'); rerender(); return; } sfx('ok'); toast(T('Отправлено! Деньги придут после доставки', 'Відправлено! Гроші прийдуть після доставки', 'Shipped! Paid on delivery'), 'g'); rerender(); },
-    meet: async (id) => {
+    meet: (id) => {
+      const c = chat(id); const it = getItem(c?.itemId); if (!c || !it) return;
+      const ex = cityState().meets.find((m) => m.chat === id);
+      if (ex) { toast(T('Встреча уже на карте — дойдите до точки 📍', 'Зустріч уже на мапі — дійдіть до точки 📍', 'The meeting is on the map — walk to the 📍 dot')); openApp('map'); return; }
+      const m = addMeet({ chat: id, who: c.npc?.name || T('Покупатель', 'Покупець', 'Buyer'), title: `${itemTitle(it)} · ${fmt(c.offer)}` });
+      c.msgs.push({ f: 'them', tx: T('Договорились, жду на месте. Скинул точку на карте 📍', 'Домовились, чекаю на місці. Скинув точку на мапі 📍', 'Deal, I’ll wait there. Dropped a pin on the map 📍') });
+      sfx('note'); toast(T(`Точка встречи на карте — покупатель ждёт ~1,5 часа`, `Точка зустрічі на мапі — покупець чекає ~1,5 години`, `Meeting pin on the map — the buyer waits ~1.5 h`), 'g');
+      openApp('map'); void m;
+    },
+    // the meeting itself — when you have walked to the buyer's dot (city map)
+    meetNow: async (id) => {
       const c = chat(id); const it = getItem(c?.itemId); if (!c || !it) return;
       // the viewing: show off the item's strong points to push the price up
       const pts = showPoints(it);

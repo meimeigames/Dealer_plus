@@ -15,6 +15,7 @@ import { LUXURY_CATS } from '../data/catalog.js';
 import { sfx } from '../ui/sfx.js';
 import { DISGUISES, boxInfo } from '../game/banned.js';
 import { useEnergy, hasEnergy } from '../game/needs.js';
+import { atHome, isAt } from '../game/city.js';
 
 export const region = () => countryOf(G.s.player.city);
 export const regApp = (k) => region().apps[k];
@@ -42,6 +43,7 @@ export async function buyFlow(l, price = l.price) {
 
 // Put an item up for sale: choose platform, price and disclosure
 export async function sellFlow(itemId) {
+  if (!atHome()) { toast(T('Продавать можно только из дома — вернитесь домой (Карта → Дом)', 'Продавати можна лише з дому — поверніться додому (Мапа → Дім)', 'You can only sell from home — go back home (Map → Home)'), 'r'); return; }
   const it = getItem(itemId);
   if (!it) return;
   const s = G.s;
