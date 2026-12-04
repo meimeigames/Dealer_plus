@@ -1783,3 +1783,6 @@ body.kb-open #homebar { display: none; }
 .mall-sec { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px; border-radius: 12px; background: var(--card, #151c26); border: 1px solid rgba(255,255,255,.08); font-size: 10.5px; color: inherit; }
 .mall-sec span { font-size: 22px; }
 .mall-sec.on { border-color: #2ef2a0; background: rgba(46,242,160,.12); }
+
+.exam-rules { padding-left: 4px; list-style: none; display: grid; gap: 8px; font-size: 14px; line-height: 1.35; }
+.exam-rules li { background: rgba(255,255,255,.04); border-radius: 10px; padding: 8px 10px; }

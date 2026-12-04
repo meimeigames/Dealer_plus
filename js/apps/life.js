@@ -31,8 +31,9 @@ import { playMini } from '../mini/engine.js';
 import { PK, PDOCS, ARGS, argLabel, offers, findOffer, canHere, negOf, argue, refuseRaise, agree, take, docState, orderPDoc, startBuild, release, pstate, wealthAsk, parkSlots, builtSlots, week as pkWeek, MAP_KINDS, lotMap, seenOf, lookAt, walkMins, sellSpot, sellPrice } from '../game/parking.js';
 import { wt } from '../core/wait.js';
 import { dumpCard, digDumpster } from './work.js';
-import { cityState, places, placeById, placeName, trips, goTo, atHome, isAt, outingsLeft, OUT_PER_DAY, MODES as TMODES, busPass, passPrice, buyPass, meetOf, meetDone } from '../game/city.js';
+import { cityState, places, placeById, placeName, trips, goTo, atHome, isAt, outingsLeft, OUT_PER_DAY, MODES as TMODES, hasLicence, busPass, passPrice, buyPass, meetOf, meetDone } from '../game/city.js';
 import { cardLock, freezeCard, unblockQuiz, unblockWait, unblockResult, taxAudit, auditQuiz, auditResult } from '../game/bankdesk.js';
+import { licencesPanel, runExam } from './exam.js';
 
 // ---------------------------------------------------------------- PROFILE
 function profMain() {
@@ -464,8 +465,10 @@ export const travelApp = {
     tcat: (v) => { TV.cat = v; rerender(); },
     tsort: (v) => { TV.sort = v; rerender(); },
     trip: async (to, el) => {
-      if (!isAt('station')) return toast(T('Уезжают с вокзала / из аэропорта: дойдите туда (Карта → Вокзал)', 'Їдуть із вокзалу / з аеропорту: дійдіть туди (Мапа → Вокзал)', 'You leave from the station / airport: get there first (Map → Station)'), 'r');
       const s = G.s; const mode = el.dataset.w;
+      // by your own car: straight from where you are, but only with a licence; everything else leaves from the station
+      if (mode === 'car' && !hasLicence()) return toast(T('Без прав нельзя ехать на машине — сдайте экзамен в Правительстве', 'Без прав не можна їхати авто — складіть іспит в Уряді', 'No driving without a licence — take the exam at the Government building'), 'r');
+      if (mode !== 'car' && !isAt('station')) return toast(T('Уезжают с вокзала / из аэропорта: дойдите туда (Карта → Вокзал)', 'Їдуть із вокзалу / з аеропорту: дійдіть туди (Мапа → Вокзал)', 'You leave from the station / airport: get there first (Map → Station)'), 'r');
       const here = s.inv.filter((i) => (i.loc || s.player.city) === s.player.city && !isVehicle(i) && !i.shop && !i.listed);
       let picked = [];
       if (here.length && mode !== 'car') {
@@ -556,7 +559,7 @@ function placePanel() {
   else if (id === 'mall') h += mallPanel();
   else if (id === 'auc') h += aucHoldPanel() + `<p class="p">${T('Здесь торги, а выигранные лоты забирают на месте — или ждите долгую доставку.', 'Тут торги, а виграні лоти забирають на місці — або чекайте довгу доставку.', 'Auctions are held here; you collect won lots on the spot — or wait for a long delivery.')}</p>${openBtn('auction', '🔨 ' + T('Открыть аукцион', 'Відкрити аукціон', 'Open auctions'))}`;
   else if (id === 'work') h += `<p class="p">${T('Собеседования проходят здесь. Откликаться можно из приложения.', 'Співбесіди проходять тут. Відгукуватися можна із застосунку.', 'Interviews happen here. You can apply from the app.')}</p>${openBtn('jobs', '💼 ' + T('Вакансии и собеседования', 'Вакансії та співбесіди', 'Jobs and interviews'))}`;
-  else if (id === 'gov') h += `<p class="p">${T('Справки, лицензии, разрешения и права оформляют здесь.', 'Довідки, ліцензії, дозволи й права оформлюють тут.', 'Certificates, licences, permits and driving licences are issued here.')}</p>${openBtn('gov', '🏛 ' + T('Госуслуги', 'Держпослуги', 'Gov services'))}${openBtn('jobs', '📄 ' + T('Документы (права, медкнижка…)', 'Документи (права, медкнижка…)', 'Papers (licence, health cert…)'))}`;
+  else if (id === 'gov') h += licencesPanel() + `<p class="p">${T('Справки, лицензии, разрешения и права оформляют здесь.', 'Довідки, ліцензії, дозволи й права оформлюють тут.', 'Certificates, licences, permits and driving licences are issued here.')}</p>${openBtn('gov', '🏛 ' + T('Госуслуги', 'Держпослуги', 'Gov services'))}${openBtn('jobs', '📄 ' + T('Документы (права, медкнижка…)', 'Документи (права, медкнижка…)', 'Papers (licence, health cert…)'))}`;
   else if (id === 'bank') h += bankDesk() + `<p class="p">${T('Отделение банка: вопросы налоговой и разблокировка карт — только лично.', 'Відділення банку: питання податкової й розблокування карток — тільки особисто.', 'A bank branch: tax questions and card unblocking are done in person.')}</p>${openBtn('bank', '🏦 ' + T('Банк', 'Банк', 'Bank'))}`;
   else if (id === 'station') h += `<p class="p">${T('Билеты можно купить в приложении, но уезжают отсюда.', 'Квитки можна купити в застосунку, але їдуть звідси.', 'Tickets can be bought in the app, but you leave from here.')}</p>${openBtn('travel', '🚉 ' + T('Поездки', 'Поїздки', 'Trips'))}`;
   else if (id === 'realty') h += (agentOn() ? `<div class="card small">🤝 ${T('Агент уже работает на вас', 'Агент уже працює на вас', 'The agent already works for you')}</div>` : `<button class="btn block mb" data-a="hireagent2">🤝 ${T('Нанять агента на неделю', 'Найняти агента на тиждень', 'Hire an agent for a week')} · ${fmt(agentFee())}</button>`) + `<p class="p">${T('Агент подберёт жильё лучше и выгоднее, чем в объявлениях.', 'Агент підбере житло краще й вигідніше, ніж в оголошеннях.', 'An agent finds better, cheaper places than the listings.')}</p>${openBtn('realty', '🏢 ' + T('Недвижимость', 'Нерухомість', 'Real estate'))}`;
@@ -633,6 +636,7 @@ export const mapApp = {
     malleat: (id) => { if (!isAt('mall')) return; const f0 = FOOD.find((f) => f.id === id); const r = eat(f0); if (r.ok) { sfx('ok'); toast(r.meds ? T('Полегчало', 'Полегшало', 'Feeling better') : T('Вкусно!', 'Смачно!', 'Yum!'), 'g'); } else toast(r.msg, 'r'); refreshAll(); },
     meetgo: async (id) => { const m = meetOf(id); if (!m || m.done || !isAt(id)) return; if (m.tg) { const tg = await import('./telega.js'); await tg.tgApp.actions.tgmeetNow(m.tg); } else { const mk = await import('./market.js'); await mk.default.actions.meetNow(m.chat); } meetDone(id); rerender(); },
     dig: () => digDumpster(),
+    exam: (k) => runExam(k),
     hireagent2: () => { const r = hireAgent(); if (!r.ok) return toast(r.msg, 'r'); sfx('win'); toast(T('Агент нанят — смотрите «Недвижимость → Агент»', 'Агента найнято — дивіться «Нерухомість → Агент»', 'Agent hired — see Real estate → Agent'), 'g'); rerender(); },
     unfreeze: () => { freezeCard(false); toast(T('Карта разморожена', 'Картку розморожено', 'Card unfrozen'), 'g'); rerender(); },
     unblock: async () => {
