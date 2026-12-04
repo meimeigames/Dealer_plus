@@ -6,7 +6,7 @@ import { fmt } from '../core/money.js';
 import { icon } from '../ui/icons.js';
 import { go, rerender, toast, confirmBox, ago, openApp, choose } from '../ui/shell.js';
 import { img, empty, bar, tags } from '../ui/comp.js';
-import { JOBS, RANKS, jobById, reqOk, shiftPay, apply, interviewResult, acceptOffer, quitJob, canShift, finishShift, GIGS, finishGig, gigReady, SHIFT_COOLDOWN, wageIdx, shiftGame, DOCS, jobDocs, docState, docReady, docReadyAt, orderDoc, vacancyWindow } from '../game/jobs.js';
+import { JOBS, RANKS, jobById, reqOk, shiftPay, apply, interviewResult, acceptOffer, quitJob, canShift, finishShift, GIGS, finishGig, gigReady, SHIFT_COOLDOWN, wageIdx, shiftGame, DOCS, jobDocs, docState, docReady, docReadyAt, orderDoc, vacancyWindow, salIdx } from '../game/jobs.js';
 import { freeFeed, claimFree, dumpsterLoot, giveTier, freeAlreadyGone, payBait } from '../game/sources.js';
 import { gallery } from '../ui/comp.js';
 import { viewsOf } from '../data/views.js';
@@ -77,7 +77,7 @@ function appsView() {
   }).join('');
 }
 function gigsView() {
-  return `<h2 class="sec">${T('Подработки', 'Підробітки', 'Gigs')}</h2><p class="p">${T('Разовые задания без трудоустройства. Мало платят, но доступны всегда.', 'Разові завдання без працевлаштування.', 'One‑off tasks, low pay, always available.')}</p>` + GIGS.map((g) => `<div class="card"><div class="row between"><h3>${esc(L(g.n))}</h3><b class="g">≈ ${fmt(g.pay * wageIdx())}</b></div>${gigReady(g) ? `<button class="btn block mt" data-a="gig" data-v="${g.id}">${T('Взяться', 'Взятися', 'Do it')} ⚡−10</button>` : `<button class="btn dark block mt dis">${T('Снова через', 'Знову через', 'Again in')} <span data-cd="${G.s.gigs[g.id]}" data-fmt="long"></span></button>`}</div>`).join('');
+  return `<h2 class="sec">${T('Подработки', 'Підробітки', 'Gigs')}</h2><p class="p">${T('Разовые задания без трудоустройства. Мало платят, но доступны всегда.', 'Разові завдання без працевлаштування.', 'One‑off tasks, low pay, always available.')}</p>` + GIGS.map((g) => `<div class="card"><div class="row between"><h3>${esc(L(g.n))}</h3><b class="g">≈ ${fmt(g.pay * salIdx())}</b></div>${gigReady(g) ? `<button class="btn block mt" data-a="gig" data-v="${g.id}">${T('Взяться', 'Взятися', 'Do it')} ⚡−10</button>` : `<button class="btn dark block mt dis">${T('Снова через', 'Знову через', 'Again in')} <span data-cd="${G.s.gigs[g.id]}" data-fmt="long"></span></button>`}</div>`).join('');
 }
 
 export const jobsApp = {

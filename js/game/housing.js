@@ -34,7 +34,7 @@ export const TIER_ORDER = ['shabby', 'meh', 'normal', 'euro', 'lux'];
 // kinds of homes: housing stats (store/garage/sleep) come from HOUSING by `def`
 export const KINDS = {
   hostel: { def: 'hostel', n: ['Койка в хостеле', 'Ліжко в хостелі', 'Hostel bed'], area: [5, 8], m2Day: 1.6, m2Sale: 0, tiers: ['shabby', 'normal'], pool: 'hostel', rent: ['day', 'week', 'month'] },
-  room: { def: 'room', n: ['Комната', 'Кімната', 'Room'], area: [10, 19], m2Day: 1.2, m2Sale: 900, tiers: ['shabby', 'meh', 'normal'], pool: 'room', rent: ['day', 'week', 'month'] },
+  room: { def: 'room', n: ['Комната', 'Кімната', 'Room'], area: [10, 19], m2Day: 0.9, m2Sale: 900, tiers: ['shabby', 'meh', 'normal'], pool: 'room', rent: ['day', 'week', 'month'] },
   studio: { def: 'studio', n: ['Студия', 'Студія', 'Studio'], area: [18, 30], m2Day: 1.0, m2Sale: 1300, tiers: TIER_ORDER, pool: 'apt', rent: ['day', 'week', 'month'] },
   flat: { def: 'flat', n: ['1‑комнатная', '1‑кімнатна', 'One‑bed'], area: [30, 45], m2Day: 0.95, m2Sale: 1250, tiers: TIER_ORDER, pool: 'apt', rent: ['week', 'month'] },
   flat2: { def: 'flat2', n: ['2‑комнатная', '2‑кімнатна', 'Two‑bed'], area: [44, 70], m2Day: 0.9, m2Sale: 1200, tiers: TIER_ORDER, pool: 'apt', rent: ['week', 'month'] },
@@ -69,7 +69,8 @@ export const sleepOf = (x) => +(houseDef(KINDS[x.type]?.def || x.type).energy + 
 export const titleOf = (x) => `${kindName(x.type)}${x.type === 'hostel' ? '' : `, ${x.m2} м²`}${x.floor ? `, ${x.floor}/${x.floors} ${T('эт.', 'пов.', 'fl.')}` : ''}`;
 // money: rent per day and the sale price of a concrete place
 export function perDayOf(x) { const k = KINDS[x.type]; return (x.type === 'hostel' ? 9 : x.m2 * k.m2Day) * TIERS[x.tier].rent * cityK(x.city) * (x.dk || 1); }
-export function saleValue(x) { const k = KINDS[x.type]; return x.m2 * k.m2Sale * TIERS[x.tier].sale * cityK(x.city) * 1.4 * (x.dk || 1); }
+// buying costs as many months of rent as in that country in real life (price‑to‑rent: Ukraine ~10 years, Germany ~22)
+export function saleValue(x) { const k = KINDS[x.type]; return x.m2 * k.m2Sale * TIERS[x.tier].sale * cityK(x.city) * 1.4 * (x.dk || 1) * ((countryOf(x.city).ptr || 61) / 61.4); }
 export const priceFor = (x, period) => nicePrice(perDayOf(x) * PERIODS[period].days * PERIODS[period].k);
 
 // what the ad doesn't say, fixed per listing (seeded): learn it by asking the landlord or going to a viewing

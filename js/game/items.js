@@ -16,12 +16,15 @@ export const modelOf = (it) => MODEL[it.m];
 // ---------------------------------------------------------------- model picking
 const W_CACHE = {};
 function modelWeights(cat) {
-  if (W_CACHE[cat]) return W_CACHE[cat];
+  // cars: what people drive depends on what they earn — in low‑salary countries the market is mostly older
+  // budget cars, in rich ones newer mid‑range ones (the same model costs about the same everywhere)
+  const sal = cat === 'cars' ? (countryOf(G.s?.player?.city || 'msk')?.sal || 2) : 0;
+  const key = cat === 'cars' ? `cars|${sal < 1.6 ? 'p' : sal < 4 ? 'm' : 'r'}` : cat;
+  if (W_CACHE[key]) return W_CACHE[key];
   const list = BY_CAT[cat] || [];
-  // cars: the market is mostly 5–20-year-old mainstream cars, not only rusty Ladas
-  const ex = cat === 'cars' ? -0.34 : -0.5, cheapW = cat === 'cars' ? 1.25 : 1.6;
+  const ex = cat === 'cars' ? (sal < 1.6 ? -0.75 : sal < 4 ? -0.5 : -0.34) : -0.5, cheapW = cat === 'cars' ? (sal < 1.6 ? 2 : 1.25) : 1.6;
   const w = list.map((m) => Math.pow(modelValue(m), ex) * Math.pow(0.32, m.rare || 0) * (m.tier === 'cheap' ? cheapW : 1) * (m.nogen ? 0 : 1));
-  return (W_CACHE[cat] = { list, w });
+  return (W_CACHE[key] = { list, w });
 }
 export function pickModel(rng, { cat, maxVal = Infinity, minVal = 0, cats } = {}) {
   const pool = cat ? [cat] : (cats || CAT_LIST);
