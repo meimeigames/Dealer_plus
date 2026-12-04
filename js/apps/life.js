@@ -29,6 +29,7 @@ import { cityName } from './common.js';
 import { sfx } from '../ui/sfx.js';
 import { playMini } from '../mini/engine.js';
 import { PK, PDOCS, ARGS, argLabel, offers, findOffer, canHere, negOf, argue, refuseRaise, agree, take, docState, orderPDoc, startBuild, release, pstate, wealthAsk, parkSlots, builtSlots, week as pkWeek, MAP_KINDS, lotMap, seenOf, lookAt, walkMins, sellSpot, sellPrice } from '../game/parking.js';
+import { wt } from '../core/wait.js';
 
 // ---------------------------------------------------------------- PROFILE
 function profMain() {
@@ -319,7 +320,7 @@ function homeView(p) {
   return `${gal(h.photos)}<div class="re-dhead">${tierBadge(h.tier)}<h2>${esc(titleOf(h))}</h2><small class="m">${esc(L(CITY[h.city]?.name || ''))} · ${esc(L(h.district || ['', '', '']))}</small></div>
     <div class="card"><div class="kv"><span>${T('Статус', 'Статус', 'Status')}</span><b>${st}</b></div><div class="kv"><span>${T('Стоимость сейчас', 'Вартість зараз', 'Worth now')}</span><b>${fmt(v)}</b></div><div class="kv"><span>${T('Куплено за', 'Куплено за', 'Bought for')}</span><b>${fmt(h.paid || 0)}${h.spent ? ` + ${T('ремонт', 'ремонт', 'reno')} ${fmt(h.spent)}` : ''}</b></div><div class="kv"><span>${T('Заработано на аренде', 'Зароблено на оренді', 'Earned from rent')}</span><b class="g">${fmt(h.earned || 0)}</b></div>${h.wear ? `<div class="kv"><span>${T('Износ после жильцов', 'Знос після мешканців', 'Wear from tenants')}</span><b class="r">−${Math.round(h.wear * 100)}%</b></div>` : ''}</div>
     ${h.reno ? '' : `<div class="btns"><button class="btn" data-a="hlive" data-v="${h.id}" ${h.mode === 'live' ? 'disabled' : ''}>🏠 ${T('Жить здесь', 'Жити тут', 'Live here')}</button>${h.mode === 'rent' ? `<button class="btn dark" data-a="hstop" data-v="${h.id}">${T('Перестать сдавать', 'Перестати здавати', 'Stop renting')}</button>` : `<button class="btn dark" data-a="hlet" data-v="${h.id}">🔑 ${T('Сдавать', 'Здавати', 'Rent out')}</button>`}</div>
-    ${q ? `<button class="btn dark block mt" data-a="hreno" data-v="${h.id}">🛠 ${T('Ремонт до', 'Ремонт до', 'Renovate to')} «${esc(tierName(q.next))}» · ${fmt(q.cost)} · ${q.days} ${T('дн.', 'дн.', 'days')}</button>` : ''}`}
+    ${q ? `<button class="btn dark block mt" data-a="hreno" data-v="${h.id}">🛠 ${T('Ремонт до', 'Ремонт до', 'Renovate to')} «${esc(tierName(q.next))}» · ${fmt(q.cost)} · ${dur(wt(q.days * 1440))}</button>` : ''}`}
     <button class="btn red block mt" data-a="hsell" data-v="${h.id}">${T('Продать', 'Продати', 'Sell')} · ${fmt(v * 0.95)}</button><p class="tiny m">${T('Агентство берёт 5% при продаже.', 'Агентство бере 5% при продажу.', 'The agency takes 5% on a sale.')}</p>`;
 }
 export const realtyApp = {
@@ -409,7 +410,7 @@ export const realtyApp = {
       const r = rentOut(id, +v); if (r.ok) { sfx('ok'); toast(T('Объявление о сдаче размещено', 'Оголошення про здачу розміщено', 'Listed for rent'), 'g'); } else toast(r.msg, 'r'); rerender();
     },
     hstop: async (id) => { if (await confirmBox(T('Перестать сдавать?', 'Перестати здавати?', 'Stop renting?'), T('Жильцы съедут.', 'Мешканці зʼїдуть.', 'The tenants will leave.'), T('Да', 'Так', 'Yes'))) { stopRent(id); rerender(); } },
-    hreno: async (id) => { const h = myHome(id); const q = h && renoQuote(h); if (!q) return; if (!(await confirmBox(T(`Ремонт до «${tierName(q.next)}»`, `Ремонт до «${tierName(q.next)}»`, `Renovate to “${tierName(q.next)}”`), T(`${fmt(q.cost)}, ${q.days} дн. Пока идёт ремонт, жить и сдавать нельзя. Стоимость и аренда вырастут.`, `${fmt(q.cost)}, ${q.days} дн. Поки триває ремонт, жити й здавати не можна. Вартість і оренда зростуть.`, `${fmt(q.cost)}, ${q.days} days. No living or renting while it runs. Value and rent go up.`), T('Начать', 'Почати', 'Start')))) return; const r = renovate(id); if (r.ok) { h.spent = (h.spent || 0) + q.cost; sfx('ok'); toast(T('Бригада приступила', 'Бригада почала', 'The crew started'), 'g'); } else toast(r.msg, 'r'); rerender(); },
+    hreno: async (id) => { const h = myHome(id); const q = h && renoQuote(h); if (!q) return; if (!(await confirmBox(T(`Ремонт до «${tierName(q.next)}»`, `Ремонт до «${tierName(q.next)}»`, `Renovate to “${tierName(q.next)}”`), T(`${fmt(q.cost)}, ${dur(wt(q.days * 1440))}. Пока идёт ремонт, жить и сдавать нельзя. Стоимость и аренда вырастут.`, `${fmt(q.cost)}, ${dur(wt(q.days * 1440))}. Поки триває ремонт, жити й здавати не можна. Вартість і оренда зростуть.`, `${fmt(q.cost)}, ${dur(wt(q.days * 1440))}. No living or renting while it runs. Value and rent go up.`), T('Начать', 'Почати', 'Start')))) return; const r = renovate(id); if (r.ok) { h.spent = (h.spent || 0) + q.cost; sfx('ok'); toast(T('Бригада приступила', 'Бригада почала', 'The crew started'), 'g'); } else toast(r.msg, 'r'); rerender(); },
     hsell: async (id) => { const h = myHome(id); if (!h) return; if (!(await confirmBox(T('Продать?', 'Продати?', 'Sell?'), `${titleOf(h)} · ${fmt(homeValue(h) * 0.95)}`, T('Продать', 'Продати', 'Sell'), undefined, true))) return; const r = sellHome(id); if (r.ok) { sfx('cash'); toast(T(`Продано: ${fmt(r.v)} (${r.profit >= 0 ? '+' : ''}${fmt(r.profit)})`, `Продано: ${fmt(r.v)} (${r.profit >= 0 ? '+' : ''}${fmt(r.profit)})`, `Sold: ${fmt(r.v)} (${r.profit >= 0 ? '+' : ''}${fmt(r.profit)})`), 'g'); go('main'); } },
     hpay: async () => { const r = prepay(1); if (r.ok) { sfx('cash'); toast(T('Аренда продлена', 'Оренду продовжено', 'Rent extended'), 'g'); } else toast(r.msg, 'r'); rerender(); },
     hperiod: async () => { const H = G.s.house; const v = await choose(T('Платить за', 'Платити за', 'Pay per'), Object.keys(PERIODS).map((k) => ({ v: k, label: `${L(PERIODS[k].n)} · ${fmt(Math.round((H.perDay || 0) * PERIODS[k].days * PERIODS[k].k))}`, sub: T('со следующего платежа', 'з наступного платежу', 'from the next payment') }))); if (v) { setPeriod(v); rerender(); } },
@@ -485,7 +486,7 @@ function fleaFeed() {
       const seen = itemValue(it, s.player.city, 'known');
       items.push({ id: uid('fm'), item: it, price: nicePrice(seen * rng.float(0.45, 0.95)), sold: false, haggled: false });
     }
-    s.flea = { refreshAt: s.t + 720, city: s.player.city, items };
+    s.flea = { refreshAt: s.t + wt(720), city: s.player.city, items };
   }
   return s.flea;
 }

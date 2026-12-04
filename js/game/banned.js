@@ -125,7 +125,7 @@ export function startSale(itemId) {
   if (!it?.banned) return { ok: false };
   const r = new RNG(uid('bs'));
   const price = Math.round(offerFor(it) * r.float(0.92, 1.12));
-  const mins = isBox(it) ? r.int(20, 45) : r.int(40, 90); // the drop: about a minute (boxes are snapped up faster)
+  const mins = isBox(it) ? rt(r.int(2, 4)) : rt(r.int(3, 7)); // the drop: a few real minutes (boxes are snapped up faster)
   removeItem(it.id);
   bs().open.push({ id: uid('bo'), item: it, title: itemTitle(it), price, at: G.s.t + mins, start: G.s.t, risk: saleRisk(it), complain: complainRisk(it) });
   stat('bannedListed'); log('dark', `⛔ ${itemTitle(it)}`);

@@ -27,6 +27,7 @@ import { spend, earn, charge, notify, stat, addXP, netWorth, getItem, canAfford,
 import { itemValue } from './items.js';
 import { marksCount } from './crime.js';
 import { dv } from './difficulty.js';
+import { wt } from '../core/wait.js';
 
 export const PK = {
   yard: { ic: '🚧', n: ['Место во дворе за шлагбаумом', 'Місце у дворі за шлагбаумом', 'Yard space behind the barrier'], base: 30, slots: 1, owner: false },
@@ -48,6 +49,7 @@ export const PDOCS = {
   reg: { n: ['Регистрация права собственности', 'Реєстрація права власності', 'Registration of ownership'], ic: '🏛', mins: 2 * 1440, fee: 15, where: ['Госуслуги / реестр', 'Дія / реєстр', 'gov services / land registry'] },
   permit: { n: ['Разрешение на строительство', 'Дозвіл на будівництво', 'Building permit'], ic: '🏛', mins: 3 * 1440, fee: 45, where: ['Госуслуги / архитектура', 'Дія / архітектура', 'gov services / planning'] },
 };
+for (const d of Object.values(PDOCS)) d.mins = wt(d.mins);
 const DOCS_FOR = { yard: ['ukpass'], under: ['contract', 'access'], gsk: ['notary', 'gskcard'], lot: [], lawn: [], build: ['permit'] };
 
 export function pstate() { const s = G.s; s.park ||= { spots: [], neg: {}, refused: {}, built: {} }; s.park.built ||= {}; return s.park; }
@@ -260,7 +262,7 @@ export function orderPDoc(spId, d) {
   if (D.fee && !spend(fee, 'gov', L(D.n))) return { ok: false, msg: T('Не хватает денег', 'Не вистачає грошей', 'Not enough money') };
   // the landlord may say no to a parking pass; the planning office may refuse a permit (worse with a police record)
   if (d === 'consent' && new RNG(`cons|${sp.homeKey}`).chance(0.15 + marksCount() * 0.2)) { sp.docs[d] = 'refused'; emit('park'); return { ok: true, refused: true, msg: T('Хозяин квартиры отказался подписать согласие', 'Власник квартири відмовився підписати згоду', 'The landlord refused to sign') }; }
-  sp.docs[d] = s.t + Math.round(D.mins * (d === 'permit' ? 1 + marksCount() * 0.3 : 1));
+  sp.docs[d] = s.t + Math.min(20, Math.round(D.mins * (d === 'permit' ? 1 + marksCount() * 0.3 : 1)));
   if (d === 'permit') sp.permitRoll = Math.random() < clamp(0.12 + marksCount() * 0.15, 0, 0.7) ? 'no' : 'yes';
   stat('parkDocs');
   emit('park');
@@ -271,7 +273,7 @@ export function startBuild(spId) {
   const s = G.s, sp = pstate().spots.find((x) => x.id === spId);
   if (!sp || sp.kind !== 'build' || docState(sp, 'permit') !== 'ready' || sp.buildUntil) return { ok: false };
   if (!spend(sp.cost, 'repair', T('Строительство гаража', 'Будівництво гаража', 'Garage construction'))) return { ok: false, msg: T('Не хватает денег', 'Не вистачає грошей', 'Not enough money') };
-  sp.buildUntil = s.t + buildDays * 1440; sp.st = 'building';
+  sp.buildUntil = s.t + wt(buildDays * 1440); sp.st = 'building';
   emit('park');
   return { ok: true };
 }

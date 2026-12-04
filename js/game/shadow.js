@@ -92,7 +92,7 @@ export function burnTick() {
   }
   b.stayFrom = null;
   // still sitting where they spotted you: now and then a knock on the door
-  if (s.t % 60 === 0 && new RNG(`burn|${s.id}|${s.t}`).chance(0.06)) {
+  if (s.t % 5 === 0 && new RNG(`burn|${s.id}|${s.t}`).chance(0.06)) {
     const fine = nicePrice(40 + s.level * 6, countryOf(s.player.city).cur);
     policeFine('cyber', fine, T('выход в даркнет без VPN', 'вихід у даркнет без VPN', 'darknet access without a VPN'));
     notify('gov', T('Полиция', 'Поліція', 'Police'), T(`Приходили по вашему адресу из‑за выхода в даркнет. Штраф ${fmt(fine)}. Смените Wi‑Fi и уезжайте.`, `Приходили на вашу адресу через вихід у даркнет. Штраф ${fmt(fine)}. Змініть Wi‑Fi і їдьте.`, `They came to your address over the darknet access. Fine ${fmt(fine)}. Switch Wi‑Fi and leave.`));

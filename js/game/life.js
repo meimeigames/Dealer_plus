@@ -10,6 +10,7 @@ import { fmt } from '../core/money.js';
 import { itemTitle, isVehicle } from './items.js';
 import { day } from './economy.js';
 import { noNeeds } from './needs.js';
+import { wt } from '../core/wait.js';
 
 export const FOOD = [
   { id: 'shawarma', n: ['Шаурма у метро', 'Шаурма біля метро', 'Street shawarma'], price: 3, food: 30, energy: 0, icon: '🌯', junk: 1, risk: 0.04 },
@@ -30,13 +31,13 @@ export function eat(f) {
   if (f.limit && (s.daily.energyDrinks || 0) >= 3) return { ok: false, msg: T('Хватит энергетиков на сегодня', 'Досить енергетиків на сьогодні', 'Enough energy drinks for today') };
   if (f.meds && !isSick()) return { ok: false, msg: T('Вы здоровы — таблетки не нужны', 'Ви здорові — пігулки не потрібні', 'You’re fine — no pills needed') };
   if (!spend(foodPrice(f), f.meds ? 'service' : 'food', L(f.n))) return { ok: false, msg: T('Не хватает денег', 'Не вистачає грошей', 'Not enough money') };
-  if (f.meds) { s.sick.until = Math.max(s.t + 45, s.sick.until - 360); emit('needs'); return { ok: true, meds: true }; }
+  if (f.meds) { s.sick.until = Math.max(s.t + wt(45), s.sick.until - wt(360)); emit('needs'); return { ok: true, meds: true }; }
   // junk food piles up; enough of it and the stomach gives up
   s.junk = clamp((s.junk || 0) + (f.junk || 0) - (f.healthy || 0) * 1.5, 0, 12);
   if (f.junk) {
     const p = (f.risk || 0.015) + Math.max(0, s.junk - 2) * 0.07;
     if (!isSick() && chance(Math.min(0.75, p * dv().crime))) {
-      s.sick = { until: s.t + Math.round((240 + Math.random() * 360) * (dv().id === 'hard' ? 1.4 : dv().id === 'relaxed' ? 0.7 : 1)), at: s.t };
+      s.sick = { until: s.t + wt(Math.round((240 + Math.random() * 360) * (dv().id === 'hard' ? 1.4 : dv().id === 'relaxed' ? 0.7 : 1))), at: s.t };
       notify('profile', T('Расстройство желудка', 'Розлад шлунка', 'Upset stomach'), T('Кажется, это было лишним… Энергия тает быстрее, еда усваивается хуже, на смену не выйти. Купите таблетки в аптеке или переждите.', 'Здається, це було зайве… Енергія тане швидше, їжа засвоюється гірше, на зміну не вийти. Купіть пігулки в аптеці або перечекайте.', 'That was one too many… Energy drains faster, food does less, no shifts. Get pills at the pharmacy or wait it out.'));
       stat('poisoned');
     }

@@ -18,6 +18,7 @@ import { getItem, removeItem, earn, charge, spend, notify, stat, addXP, log } fr
 import { arrest, policeFine } from './crime.js';
 import { dv } from './difficulty.js';
 import { saleRisk, saleFloor, complainRisk } from './banned.js';
+import { wt } from '../core/wait.js';
 
 // trace kinds: weight (how much of the trace it is), how to remove it
 export const MARKS = {
@@ -87,7 +88,7 @@ export function hotState() { const s = G.s; s.hotw ||= []; return s.hotw; }
 // police checks for an item you now hold: 3 times over the next ~5 days
 export function watchHot(it) {
   const s = G.s, r = new RNG(uid('hw'));
-  for (let i = 0; i < CHECKS; i++) hotState().push({ id: it.id, title: itemTitle(it), at: s.t + r.int(300, 1500) + i * r.int(900, 2400), val: itemValue(it, s.player.city, 'true', { clean: true }) });
+  for (let i = 0; i < CHECKS; i++) hotState().push({ id: it.id, title: itemTitle(it), at: s.t + wt(r.int(300, 1500)) + i * wt(r.int(900, 2400)), val: itemValue(it, s.player.city, 'true', { clean: true }) });
 }
 export function hotTick() {
   const s = G.s, w = s.hotw;

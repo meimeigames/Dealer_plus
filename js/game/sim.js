@@ -1,14 +1,15 @@
-// Simulation loop: the clock runs at the chosen speed (core/clock.js; by default a game day = 2 real hours). When the game was closed, in the background or the phone
+// Simulation loop: the clock runs in real time (core/clock.js: a game day = 24 real hours); random activity (buyers,
+// new listings, bids) runs ACT_K steps per game minute so the world stays lively. When the game was closed, in the background or the phone
 // was locked, the missed time is caught up on return (up to CATCHUP_MAX real seconds), so deliveries arrive,
 // rent is paid, tenants pay, timers run out — as if the game had kept going.
 import { G, emit, save } from '../core/state.js';
-import { speed, syncClock } from '../core/clock.js';
+import { speed, syncClock, ACT_K } from '../core/clock.js';
 import { T, L } from '../core/i18n.js';
 import { chance } from '../core/util.js';
 import { marketTick, feedFor } from './market.js';
-import { sellTick, feedbackTick, finishSale } from './sell.js';
+import { sellTick, feedbackTick, finishSale, floodDecay } from './sell.js';
 import { supportTick } from './support.js';
-import { phoneTick } from './phone.js';
+import { phoneTick, dlTick } from './phone.js';
 import { auctionTick, ownAuctionTick, contTick } from './sources.js';
 import { workshopTick } from './workshop.js';
 import { jobsTick } from './jobs.js';
@@ -59,7 +60,11 @@ export function startSim() {
     // the page was frozen (phone locked, app switched) without a visibility event: catch up the gap
     if (gap > 8) { emit('away', gap - 1); return; }
     G.s.playSec = (G.s.playSec || 0) + 1;
-    syncClock(dv().fast ? 1.25 : 1);
+    syncClock();
+    dlTick(); // app downloads run on real seconds
+    // random activity (buyers, new listings, bids…): ACT_K steps per real minute, one every few seconds
+    G.act = (G.act || 0) + ACT_K / 60;
+    while (G.act >= 1) { G.act -= 1; activity(); }
     // game minutes per real second at this speed; the fraction carries over (G.frac — for smooth countdowns)
     G.frac = (G.frac || 0) + gpm() / 60;
     let ran = false;
@@ -76,7 +81,7 @@ export function startSim() {
 }
 export const setPaused = (v) => { paused = v; };
 // game minutes per real minute (the clock speed × the difficulty speed‑up)
-export const gpm = () => speed() * (dv().fast ? 1.25 : 1);
+export const gpm = () => speed();
 // run the missed game minutes in chunks (the UI shows progress), then report what happened meanwhile
 export async function catchUp(sec, onProgress) {
   const s = G.s;
@@ -128,13 +133,16 @@ function deliveriesTick() {
   emit('deliveries');
 }
 
+// what happens at random: new listings and rivals on the market, buyers for your ads, auction bids, buyers for numbers
+function activity() { G.actN = (G.actN || 0) + 1; marketTick(); sellTick(); auctionTick(); ownAuctionTick(); numbersTick(); }
 export function tick(fast = false) {
   const s = G.s;
   if (!s) return;
   const prevDay = Math.floor(s.t / 1440);
   s.t++;
-  marketTick();
-  sellTick();
+  // live play runs the activity steps from the 1‑second timer (spread over the minute); catch‑up and advance() run them here
+  if (fast) for (let k = 0; k < ACT_K; k++) activity();
+  if (s.t % 5 === 0) floodDecay();
   feedbackTick();
   pcTick();
   accTick();
@@ -154,15 +162,13 @@ export function tick(fast = false) {
   phoneTick();
   deliveriesTick();
   workshopTick();
-  auctionTick();
-  ownAuctionTick();
   contTick();
   jobsTick();
   travelTick();
   bankTick();
-  numbersTick();
   if (s.t % 10 === 0 && !catching) needsTick();
-  if (s.t % 60 === 0) { bizHourly(); venueHourly(); stocksTick(); mineHourly(); bannedAdsTick(); }
+  if (s.t % 60 === 0) { bizHourly(); venueHourly(); stocksTick(); mineHourly(); }
+  if (s.t % 5 === 0) bannedAdsTick(); // moderation keeps the pace of the buyers
   if (s.t % 10 === 0) vordersTick();
   if (s.t % 15 === 0) storyTick();
   const d = Math.floor(s.t / 1440);

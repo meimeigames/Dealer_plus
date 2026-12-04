@@ -19,6 +19,7 @@ import { deliveryTime } from '../game/market.js';
 import { regName, regColors } from './common.js';
 import { sfx } from '../ui/sfx.js';
 import { itemSVG } from '../ui/art.js';
+import { wt } from '../core/wait.js';
 
 // ---------------------------------------------------------------- AUCTIONS
 function lotCard(lot) {
@@ -104,7 +105,7 @@ function storeFeed() {
       const v = itemValue(it, s.player.city, 'true');
       items.push({ id: uid('st'), item: it, imp, price: nicePrice(v * (imp ? rng.float(0.62, 0.8) : rng.float(0.95, 1.12))), sold: false });
     }
-    s.store = { refreshAt: s.t + 600, city: s.player.city, items };
+    s.store = { refreshAt: s.t + wt(600), city: s.player.city, items };
   }
   return s.store;
 }
@@ -128,7 +129,7 @@ function contsTab() {
   const last = st.own.filter((o) => o.opened).slice(-3).reverse();
   let h = `<p class="p">${T('Контейнер покупается вслепую: видно только класс, примерное число вещей и пару категорий. Внутри бывает хлам, обычные вещи и редко — джекпот. Скрытые дефекты и реплики встречаются часто: проверяйте легит‑чеком.', 'Контейнер купується наосліп: видно лише клас, приблизну кількість речей і пару категорій. Усередині буває мотлох, звичайні речі й рідко — джекпот. Приховані дефекти й репліки трапляються часто: перевіряйте легіт‑чеком.', 'A container is bought blind: you see its class, a rough item count and a couple of categories. Inside: junk, ordinary things and, rarely, a jackpot. Hidden defects and replicas are common — run legit checks.')} ⟳ <span data-cd="${offers[0].until}"></span></p>`;
   if (mine.length) h += `<h3 class="sub">${T('Мои контейнеры', 'Мої контейнери', 'My containers')}</h3>` + mine.map((o) => { const c = cdef(o.def); const ready = s.t >= o.eta; return `<div class="card ct-own"><div class="row"><div class="ct-ic">${c.ic}</div><div class="grow"><b>${esc(L(c.n))}</b><div class="small m">${fmt(o.price)} · ${ready ? `<span class="g">${T('приехал', 'приїхав', 'arrived')}</span>` : `🚛 <span data-cd="${o.eta}"></span>`}</div></div><button class="btn sm ${ready ? '' : 'dark'}" data-a="contopen" data-v="${o.id}" ${ready ? '' : 'disabled'}>${T('Вскрыть', 'Розкрити', 'Open')}</button></div></div>`; }).join('');
-  h += `<h3 class="sub">${T('В продаже', 'У продажу', 'On sale')}</h3>` + offers.map((o) => { const c = cdef(o.def); return `<div class="card ct-card ${o.sold ? 'sold' : ''}"><div class="row"><div class="ct-ic">${c.ic}</div><div class="grow"><div class="row between"><b>${esc(L(c.n))}</b><b>${fmt(o.price)}</b></div><div class="small m">${esc(L(c.d))}</div><div class="ct-tags"><span>📦 ${c.cnt[0]}–${c.cnt[1]} ${T('вещей', 'речей', 'items')}</span><span>${T('видно', 'видно', 'visible')}: ${o.hint.map((x) => CATS[x].icon).join(' ')} …</span><span>🚛 ${Math.round(c.eta / 60)} ${T('ч', 'год', 'h')}</span></div></div></div><button class="btn sm block mt" data-a="contbuy" data-v="${o.id}" ${o.sold ? 'disabled' : ''}>${o.sold ? T('Куплен', 'Куплено', 'Bought') : T('Купить вслепую', 'Купити наосліп', 'Buy blind')}</button></div>`; }).join('');
+  h += `<h3 class="sub">${T('В продаже', 'У продажу', 'On sale')}</h3>` + offers.map((o) => { const c = cdef(o.def); return `<div class="card ct-card ${o.sold ? 'sold' : ''}"><div class="row"><div class="ct-ic">${c.ic}</div><div class="grow"><div class="row between"><b>${esc(L(c.n))}</b><b>${fmt(o.price)}</b></div><div class="small m">${esc(L(c.d))}</div><div class="ct-tags"><span>📦 ${c.cnt[0]}–${c.cnt[1]} ${T('вещей', 'речей', 'items')}</span><span>${T('видно', 'видно', 'visible')}: ${o.hint.map((x) => CATS[x].icon).join(' ')} …</span><span>🚛 ${dur(c.eta)}</span></div></div></div><button class="btn sm block mt" data-a="contbuy" data-v="${o.id}" ${o.sold ? 'disabled' : ''}>${o.sold ? T('Куплен', 'Куплено', 'Bought') : T('Купить вслепую', 'Купити наосліп', 'Buy blind')}</button></div>`; }).join('');
   if (last.length) h += `<h3 class="sub">${T('Недавно вскрытые', 'Нещодавно розкриті', 'Recently opened')}</h3>` + last.map((o) => { const c = cdef(o.def); const d = o.value - o.price; return `<div class="kv"><span>${c.ic} ${esc(L(c.n))} · ${o.n} ${T('вещей', 'речей', 'items')}</span><b class="${d >= 0 ? 'g' : 'r'}">${fmt(o.value)} (${d >= 0 ? '+' : '−'}${fmt(Math.abs(d))})</b></div>`; }).join('') + `<p class="tiny m">${T('Оценка — до легит‑чека и скрытых дефектов.', 'Оцінка — до легіт‑чеку й прихованих дефектів.', 'Value before legit checks and hidden defects.')}</p>`;
   return h;
 }
@@ -169,7 +170,7 @@ export const shopApp = {
     contbuy: async (id) => {
       const o = containerOffers().find((x) => x.id === id); if (!o || o.sold) return;
       const c = cdef(o.def);
-      if (!(await confirmBox(`${c.ic} ${L(c.n)}`, T(`${fmt(o.price)} · внутри ${c.cnt[0]}–${c.cnt[1]} вещей, что именно — неизвестно. Привезут через ${Math.round(c.eta / 60)} ч.`, `${fmt(o.price)} · усередині ${c.cnt[0]}–${c.cnt[1]} речей, що саме — невідомо. Привезуть через ${Math.round(c.eta / 60)} год.`, `${fmt(o.price)} · ${c.cnt[0]}–${c.cnt[1]} unknown items inside. Arrives in ${Math.round(c.eta / 60)} h.`), T('Купить', 'Купити', 'Buy')))) return;
+      if (!(await confirmBox(`${c.ic} ${L(c.n)}`, T(`${fmt(o.price)} · внутри ${c.cnt[0]}–${c.cnt[1]} вещей, что именно — неизвестно. Привезут через ${dur(c.eta)}.`, `${fmt(o.price)} · усередині ${c.cnt[0]}–${c.cnt[1]} речей, що саме — невідомо. Привезуть через ${dur(c.eta)}.`, `${fmt(o.price)} · ${c.cnt[0]}–${c.cnt[1]} unknown items inside. Arrives in ${dur(c.eta)}.`), T('Купить', 'Купити', 'Buy')))) return;
       const r = buyContainer(id);
       if (r.ok) { sfx('cash'); toast(T('Контейнер ваш — уже везут', 'Контейнер ваш — уже везуть', 'It’s yours — on its way'), 'g'); } else toast(r.msg || '—', 'r');
       rerender();

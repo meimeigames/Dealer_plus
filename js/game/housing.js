@@ -16,6 +16,7 @@ import { HOUSING, houseDef, spend, charge, earn, notify, stat, canAfford, log, a
 import { fmt, nicePrice } from '../core/money.js';
 import { HOME_PHOTOS } from '../data/home_photos.js';
 import { marksCount } from './crime.js';
+import { wt } from '../core/wait.js';
 
 export const PERIODS = {
   day: { n: ['сутки', 'доба', 'day'], per: ['сутки', 'добу', 'day'], days: 1, k: 1 },
@@ -233,7 +234,7 @@ export function rentOut(id, k = 1) {
   if (!h || h.reno) return { ok: false, msg: T('Сейчас там ремонт', 'Зараз там ремонт', 'It’s under renovation') };
   if (h.mode === 'live') moveOut(true);
   h.mode = 'rent'; h.rentK = clamp(k, 0.6, 1.6);
-  if (!h.tenant) h.findAt = s.t + Math.round(1440 * (0.4 + Math.max(0, h.rentK - 0.85) * 6) * new RNG(`tn|${h.id}|${s.t}`).float(0.6, 1.6));
+  if (!h.tenant) h.findAt = s.t + wt(1440 * (0.4 + Math.max(0, h.rentK - 0.85) * 6) * new RNG(`tn|${h.id}|${s.t}`).float(0.6, 1.6));
   emit('house');
   return { ok: true };
 }
@@ -251,7 +252,7 @@ export function renovate(id) {
   if (h.mode === 'rent' && h.tenant) return { ok: false, msg: T('Сначала попросите жильцов съехать', 'Спершу попросіть мешканців зʼїхати', 'Ask the tenants to leave first') };
   if (!spend(q.cost, 'repair', T(`Ремонт: ${titleOf(h)}`, `Ремонт: ${titleOf(h)}`, `Renovation: ${titleOf(h)}`))) return { ok: false, msg: T('Не хватает денег', 'Не вистачає грошей', 'Not enough money') };
   if (h.mode === 'live') moveOut(true);
-  h.mode = 'empty'; h.reno = { to: q.next, until: s.t + q.days * 1440 };
+  h.mode = 'empty'; h.reno = { to: q.next, until: s.t + wt(q.days * 1440) };
   stat('renovations');
   emit('house');
   return { ok: true, q };
@@ -291,7 +292,7 @@ function homesTick() {
       else { const due = tn.perDay * (1 + tn.late); tn.late = 0; earn(due, 'rent', T(`Аренда: ${titleOf(h)}`, `Оренда: ${titleOf(h)}`, `Rent: ${titleOf(h)}`)); h.earned = (h.earned || 0) + due; }
       if (r.chance(0.004)) { h.wear = Math.min(0.25, (h.wear || 0) + 0.06); notify('realty', T('Жильцы что-то сломали', 'Мешканці щось зламали', 'Tenants broke something'), T(`${titleOf(h)}: стоимость чуть упала, ремонт исправит`, `${titleOf(h)}: вартість трохи впала, ремонт виправить`, `${titleOf(h)}: value dipped a bit, a renovation fixes it`)); }
     }
-    if (s.t >= tn.until) { h.tenant = null; h.findAt = s.t + 1440; notify('realty', T('Жильцы съехали', 'Мешканці зʼїхали', 'Tenants moved out'), T(`${titleOf(h)} — ищем новых`, `${titleOf(h)} — шукаємо нових`, `${titleOf(h)} — looking for new ones`)); emit('house'); }
+    if (s.t >= tn.until) { h.tenant = null; h.findAt = s.t + wt(1440); notify('realty', T('Жильцы съехали', 'Мешканці зʼїхали', 'Tenants moved out'), T(`${titleOf(h)} — ищем новых`, `${titleOf(h)} — шукаємо нових`, `${titleOf(h)} — looking for new ones`)); emit('house'); }
   }
 }
 

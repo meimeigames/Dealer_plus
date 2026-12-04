@@ -6,7 +6,7 @@ import { T, L, clockDur, fmtDate } from '../core/i18n.js';
 import { esc, clamp, $ } from '../core/util.js';
 import { fmt } from '../core/money.js';
 import { netWorth } from '../game/player.js';
-import { isInstalled, isSystem, vpnActive } from '../game/phone.js';
+import { isInstalled, isSystem, vpnActive, dlProgress, dlLeftSec } from '../game/phone.js';
 import { APP_META } from '../data/appmeta.js';
 import { feedFor } from '../game/market.js';
 import { itemTitle } from '../game/items.js';
@@ -14,7 +14,7 @@ import { ensureDaily, questProgress, questText } from '../game/quests.js';
 import { jobById } from '../game/jobs.js';
 import { itemSVG } from './art.js';
 import { morphHTML } from './morph.js';
-import { UI, iconHTML, gameClock, gameDate, dayNum, sheet, resolveSheet, confirmBox, toast, appName } from './shell.js';
+import { UI, iconHTML, appColors, gameClock, gameDate, dayNum, sheet, resolveSheet, confirmBox, toast, appName } from './shell.js';
 import { CITY } from '../data/world.js';
 import { icon } from './icons.js';
 
@@ -80,10 +80,10 @@ export const MAX_PAGES = 5;
 // '_' is an empty cell: icons can stand anywhere on a page, with holes between them
 const GAP = '_';
 const cellsOf = (key) => { if (key === GAP || key.startsWith('a:')) return 1; const w = G.s.home.widgets.find((x) => 'w:' + x.id === key); return w ? CELLS[w.size] : 0; };
-const validApp = (id) => !!UI.apps[id] && !UI.apps[id].hidden && isInstalled(id);
+const validApp = (id) => !!UI.apps[id] && !UI.apps[id].hidden && (isInstalled(id) || !!G.s.dl?.[id]);
 export function syncLayout() {
   const s = G.s, h = s.home;
-  const apps = (s.installed || []).filter(validApp);
+  const apps = [...new Set([...(s.installed || []), ...Object.keys(s.dl || {})])].filter(validApp);
   const wids = h.widgets.filter((w) => WIDGETS[w.k] && widgetAvailable(w.k));
   if (!h.lay) {
     const dock = DOCK_PREF.filter((id) => apps.includes(id)).slice(0, 4);
@@ -141,7 +141,12 @@ function widgetHTML(w) {
   const open = def.app && !HOME.edit ? `data-a="open" data-v="${def.app}"` : '';
   return `<div class="wdg wdg-${w.k} ${w.size}" data-key="${w.id}" data-hk="w:${w.id}" ${open}>${HOME.edit ? `<button class="wx" data-a="homeDelW" data-v="${w.id}">−</button>` : ''}<div class="wbody">${inner}</div><div class="wname">${esc(L(def.name))}</div></div>`;
 }
-const appIcon = (id, dock) => iconHTML(UI.apps[id], dock, HOME.edit && !isSystem(id)).replace('<button class="ic', `<button data-hk="a:${id}" class="ic`);
+const appIcon = (id, dock) => (G.s.dl?.[id] && !isInstalled(id) ? dlIcon(id) : iconHTML(UI.apps[id], dock, HOME.edit && !isSystem(id)).replace('<button class="ic', `<button data-hk="a:${id}" class="ic`));
+// an app that is still downloading: greyed icon, a filling ring, «Загрузка…» (tap → its page in the App Store)
+function dlIcon(id) {
+  const a = UI.apps[id], [c1, c2] = appColors(a), p = Math.round(dlProgress(id) * 100);
+  return `<button data-hk="a:${id}" class="ic dling" data-key="i-${id}" data-a="open" data-v="appstore"><div class="ico" style="--a:${c1};--b:${c2};--g:${a.glyphColor || '#fff'}">${icon(a.glyph)}<span class="dlr" data-dlp="${id}" style="--p:${p}"><i></i></span></div><span>${T('Загрузка…', 'Завантаження…', 'Loading…')}</span></button>`;
+}
 // wallpapers
 export const WALLS = {
   hacker: { n: ['Хакер', 'Хакер', 'Hacker'], css: 'radial-gradient(520px 380px at 12% 8%, rgba(255,138,61,.28), transparent 60%), radial-gradient(520px 520px at 100% 40%, rgba(139,92,255,.32), transparent 60%), radial-gradient(600px 500px at 30% 100%, rgba(42,99,255,.35), transparent 60%), linear-gradient(180deg, #0c0f1c, #160f2c 50%, #0b1230)', grid: true },
@@ -378,6 +383,14 @@ function startDrag(el, e) {
   };
   window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up); window.addEventListener('pointerdown', odown, true);
   move(e);
+}
+// download rings (home screen and App Store) move every second without re‑rendering anything
+export function dlRings() {
+  for (const el of document.querySelectorAll('[data-dlp]')) {
+    const id = el.dataset.dlp;
+    el.style.setProperty('--p', Math.round(dlProgress(id) * 100));
+    const t = el.querySelector('.dlt'); if (t) t.textContent = dlLeftSec(id) + T('с', 'с', 's');
+  }
 }
 export function initHome() {
   const home = $('#home');

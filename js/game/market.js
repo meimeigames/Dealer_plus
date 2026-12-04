@@ -12,6 +12,7 @@ import { makeSeller, SELLER_TRAITS, PH, say, fill } from './npc.js';
 import { canStore, addItem, spend, stat, addXP, upLevel, notify, log, luggageCap } from './player.js';
 import { day } from './economy.js';
 import { useEnergy, hasEnergy } from './needs.js';
+import { wt } from '../core/wait.js';
 
 export const FEED_REFRESH = () => rt(5); // the feed refreshes every 5 real minutes
 export const DISTRICTS = [
@@ -134,7 +135,7 @@ export function pickupInfo(l) {
 export function deliveryFee(l) { return Math.max(3, l.price * 0.03); }
 export function deliveryTime(cityFrom, cityTo, big) {
   const base = cityFrom === cityTo ? 150 : 420;
-  return Math.round(base * (big ? 1.6 : 1) * (1 - upLevel('delivery') * 0.15));
+  return wt(Math.round(base * (big ? 1.6 : 1) * (1 - upLevel('delivery') * 0.15)));
 }
 
 // buy now; mode: 'pickup' (immediate, after inspection) | 'delivery'
@@ -204,7 +205,7 @@ export function marketTick() {
   if (f.refreshAt <= s.t) { s.feeds[city] = generateFeed(city); emit('market'); return; }
   // new listings trickle in
   if (chance(1 / 55)) {
-    const rng = new RNG(`${s.id}:new:${s.t}`);
+    const rng = new RNG(`${s.id}:new:${s.t}:${G.actN || 0}`);
     const l = makeListing(rng, city, { fresh: true });
     f.items.unshift(l);
     if (f.items.length > 40) f.items.pop();

@@ -8,6 +8,7 @@ import { clamp } from '../core/util.js';
 import { spend, earn, notify } from './player.js';
 import { fmt } from '../core/money.js';
 import { countryOf } from '../data/world.js';
+import { wt } from '../core/wait.js';
 
 // which bank each country uses (its app look and its card line-up)
 export const BANK_BY_COUNTRY = { UA: 'mono', RU: 'tbank', KZ: 'kaspi', CN: 'alipey', DE: 'n27', GB: 'monzi', US: 'chaze', PL: 'mbanko', FR: 'boursa', IT: 'finecco', JP: 'mufj', AE: 'emirat', TR: 'ziraatt', GE: 'tbs', TH: 'kbang', BY: 'belarus' };
@@ -172,9 +173,9 @@ export function orderCard(bank, id) {
   if (!cardCheck(def).ok) return { ok: false, msg: T('Не выполнены условия', 'Не виконано умови', 'Requirements not met') };
   if (def.price && !spend(def.price, 'bank', T(`Выпуск карты ${L(def.n)}`, `Випуск картки ${L(def.n)}`, `Card issue: ${L(def.n)}`))) return { ok: false, msg: T('Не хватает денег', 'Не вистачає грошей', 'Not enough money') };
   if (!def.eta) { B().cards.push({ bank, id, at: G.s.t, pan: panFor(bank, id) }); emit('bank'); return { ok: true, now: true }; }
-  B().cardOrders.push({ bank, id, at: G.s.t, eta: G.s.t + def.eta });
+  B().cardOrders.push({ bank, id, at: G.s.t, eta: G.s.t + wt(def.eta) });
   emit('bank');
-  return { ok: true, eta: G.s.t + def.eta };
+  return { ok: true, eta: G.s.t + wt(def.eta) };
 }
 export function setPrimary(key) { if (ownedCard(key)) { B().primary = key; emit('bank'); } }
 export function closeCard(key) {

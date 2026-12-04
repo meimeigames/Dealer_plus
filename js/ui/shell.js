@@ -42,7 +42,7 @@ export function renderStatus() {
 }
 
 // ---------------------------------------------------------------- home screen
-function appColors(a) { const c = typeof a.colors === 'function' ? a.colors() : a.colors; return c || ['#2a63ff', '#1b3fb0']; }
+export function appColors(a) { const c = typeof a.colors === 'function' ? a.colors() : a.colors; return c || ['#2a63ff', '#1b3fb0']; }
 export const appName = (a) => (typeof a.name === 'function' ? a.name() : L(a.name));
 export const appLocked = () => false; // every app can be downloaded and opened from the start
 function appBadge(a) { const n = (a.badge ? a.badge() : 0) || G.s.unread[a.id] || 0; return n; }

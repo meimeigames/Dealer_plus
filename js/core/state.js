@@ -90,6 +90,40 @@ function migrate(s) {
   if (Array.isArray(s.installed) && s.installed.includes('supplier') && !s.installed.includes('ymarket')) s.installed.push('ymarket');
   // the Leaderboard is a home‑screen app for everyone (older saves only reached it from Settings)
   if (Array.isArray(s.installed) && !s.installed.includes('rating')) s.installed.push('rating');
+  // one game day became 24 real hours (v2 of the clock): pending waits from the old faster clock are squeezed the
+  // same way new ones are (what they lasted on the 2‑hour day, at most 20 min), the speed setting is gone
+  if ((s.clockV || 0) < 2 && typeof s.t === 'number') {
+    s.clockV = 2;
+    if (s.settings) delete s.settings.speed;
+    const t = s.t, sq = (v) => (typeof v === 'number' && v > t ? t + Math.max(1, Math.min(20, Math.round((v - t) / 12))) : v);
+    const each = (arr, ...keys) => { for (const o of arr || []) if (o) for (const k of keys) o[k] = sq(o[k]); };
+    each(s.deliveries, 'eta'); each(s.repairs, 'done'); each(s.pendingFeedback, 'at'); each(s.hotw, 'at'); each(s.vorders, 'eta');
+    each(s.bank?.cardOrders, 'eta'); each(s.pacc?.orders, 'eta'); each(s.pc?.orders, 'exp'); each(s.pc?.ships, 'eta'); each(s.conts?.own, 'eta');
+    each(s.auctions?.lots, 'end'); each(s.ownAuctions, 'end'); each(s.sup?.boxes, 'eta'); each(s.sup?.cargo, 'eta'); each(s.support?.tickets, 'eta', 'mid');
+    each(s.bsales?.open, 'at'); each(s.bsales?.after, 'at'); each(s.tg?.deals, 'buyerAt'); each(s.job?.apps, 'respond'); each(s.pcv?.procs, 'respawn', 'nextSteal');
+    each(s.venues, 'permitAt', 'closedUntil'); each(s.homes, 'findAt'); each(s.park?.spots, 'buildUntil');
+    for (const h of s.homes || []) if (h?.reno) h.reno.until = sq(h.reno.until);
+    for (const sp of s.park?.spots || []) if (sp?.docs) for (const k in sp.docs) sp.docs[k] = sq(sp.docs[k]);
+    for (const it of s.inv || []) if (it?.auction) it.auction.end = sq(it.auction.end);
+    for (const k in s.docs || {}) if (s.docs[k]) s.docs[k].ready = sq(s.docs[k].ready);
+    for (const k in s.gigs || {}) s.gigs[k] = sq(s.gigs[k]);
+    for (const c of Object.values(s.reChats || {})) { if (c?.wait) c.wait.at = sq(c.wait.at); if (c?.holdUntil) c.holdUntil = sq(c.holdUntil); }
+    for (const f of Object.values(s.feeds || {})) if (f) f.refreshAt = sq(f.refreshAt);
+    for (const k of ['free', 'pawn', 'whole', 'store', 'flea', 'numbers']) if (s[k]) s[k].refreshAt = sq(s[k].refreshAt);
+    each(s.whole?.deals, 'until');
+    if (s.travel) s.travel.eta = sq(s.travel.eta);
+    if (s.job) { s.job.next = sq(s.job.next); s.job.nextApply = sq(s.job.nextApply); }
+    if (s.dark) s.dark.at = sq(s.dark.at);
+    if (s.hw) s.hw.until = sq(s.hw.until);
+    if (s.sick) s.sick.until = sq(s.sick.until);
+    if (s.biz) s.biz.candAt = sq(s.biz.candAt);
+    if (s.support) s.support.banUntil = sq(s.support.banUntil);
+    if (s.pc) s.pc.nextOrder = sq(s.pc.nextOrder);
+    s.nextEvent = sq(s.nextEvent); s.dumpAt = sq(s.dumpAt);
+    // downloads now take real seconds: anything half‑downloaded simply finishes
+    for (const id of Object.keys(s.dl || {})) if (Array.isArray(s.installed) && !s.installed.includes(id)) s.installed.push(id);
+    s.dl = {};
+  }
   return s;
 }
 export function wipe() { try { localStorage.removeItem(SAVE_KEY); } catch {} G.s = null; }

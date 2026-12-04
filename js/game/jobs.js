@@ -11,6 +11,7 @@ import { fmt } from '../core/money.js';
 import { npcName } from './npc.js';
 import { RNG } from '../core/rng.js';
 import { useEnergy, hasEnergy } from './needs.js';
+import { wt } from '../core/wait.js';
 
 // pay: USD per shift at wage index 1 (scaled by country wage index)
 export const JOBS = [
@@ -36,7 +37,7 @@ export const RANKS = [
   { n: ['Руководитель', 'Керівник', 'Lead'], mult: 2.3, need: 28 },
   { n: ['Директор направления', 'Директор напряму', 'Head of unit'], mult: 3.2, need: 55 },
 ];
-export const SHIFT_COOLDOWN = 150; // game minutes
+export const SHIFT_COOLDOWN = wt(150); // a shift every ~13 real minutes
 // every shift picks one of the job's tasks, so the same job doesn't always play the same minigame
 export const JOB_GAMES = { flyers: ['flyers', 'whack'], courier: ['courier', 'route', 'swipe'], loader: ['rhythm', 'catch'], cashier: ['cashier', 'change'], barista: ['recipe', 'pancake'], sorter: ['sort', 'swipe'], guard: ['guard', 'whack'], tech: ['code', 'simon'], appraiser: ['appraise', 'scale', 'spot'], taxi: ['taxi'], dev: ['code', 'compose', 'simon'], legit: ['spot', 'appraise'], auctioneer: ['memory', 'change'], manager: ['memory', 'change', 'swipe'] };
 export const shiftGame = (job) => { const l = JOB_GAMES[job.id] || [job.game]; return l[Math.floor(Math.random() * l.length)] || job.game; };
@@ -66,6 +67,7 @@ export const DOCS = {
   license: { n: ['Водительские права', 'Посвідчення водія', 'Driving licence'], mins: 1440, price: 60, icon: '🚗', d: ['Экзамен в автошколе и выдача прав.', 'Іспит в автошколі й видача прав.', 'Driving test and licence issue.'] },
   course: { n: ['Сертификат курсов', 'Сертифікат курсів', 'Course certificate'], mins: 480, price: 40, icon: '🎓', d: ['Онлайн-курс с экзаменом.', 'Онлайн-курс з іспитом.', 'Online course with an exam.'] },
 };
+for (const d of Object.values(DOCS)) d.mins = wt(d.mins); // half a day of paperwork → a few real minutes
 const JOB_DOCS = { flyers: ['resume'], courier: ['resume'], loader: ['resume'], cashier: ['resume', 'medbook'], barista: ['resume', 'medbook'], sorter: ['resume'], guard: ['resume', 'criminal'], tech: ['resume', 'course'], appraiser: ['resume', 'criminal'], taxi: ['resume', 'license', 'criminal'], dev: ['resume', 'course'], legit: ['resume', 'course'], auctioneer: ['resume', 'criminal'], manager: ['resume', 'criminal', 'medbook'] };
 export const jobDocs = (job) => JOB_DOCS[job.id] || ['resume'];
 // a CV is ready from the very start, so the first application can go out immediately
@@ -99,7 +101,7 @@ export function apply(jobId) {
   const miss = reqOk(job);
   const rng = new RNG(`${s.id}:app:${jobId}:${s.t}`);
   const hr = npcName(rng, s.player.city).name;
-  s.job.apps.unshift({ id: uid('a'), job: jobId, st: 'sent', at: s.t, respond: s.t + rint(25, 90), ok: miss.length === 0 && rng.chance(0.85 + upLevel('charisma') * 0.03 - paperPenalty() * 1.2), hr, record: marksCount() });
+  s.job.apps.unshift({ id: uid('a'), job: jobId, st: 'sent', at: s.t, respond: s.t + wt(rint(25, 90)), ok: miss.length === 0 && rng.chance(0.85 + upLevel('charisma') * 0.03 - paperPenalty() * 1.2), hr, record: marksCount() });
   stat('applications');
   emit('jobs');
   return true;
@@ -176,6 +178,7 @@ export const GIGS = [
   { id: 'pancakes', n: ['Смена на блинной точке', 'Зміна на млинцевій точці', 'Pancake stall shift'], pay: 9, game: 'pancake', cd: 220 },
   { id: 'ads', n: ['Написать объявления для соседей', 'Написати оголошення для сусідів', 'Write ads for neighbours'], pay: 7, game: 'compose', cd: 200 },
 ];
+for (const g of GIGS) g.cd = wt(g.cd);
 export function finishGig(gig, score) {
   const s = G.s;
   const pay = gig.pay * wageIdx() * (0.4 + score * 0.8);

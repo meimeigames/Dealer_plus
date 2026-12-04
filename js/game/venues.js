@@ -13,6 +13,7 @@ import { CITY, countryOf } from '../data/world.js';
 import { earn, spend, charge, notify, stat, addXP } from './player.js';
 import { npcName } from './npc.js';
 import { VENUES, SKUS, EQUIP, SERVICES, SPOTS } from '../data/venues.js';
+import { wt } from '../core/wait.js';
 
 const DAY = 1440;
 export const vstate = () => { const s = G.s; s.venues ||= []; s.vorders ||= []; return s.venues; };
@@ -32,7 +33,7 @@ export function openVenue(type, spot) {
   if (!canOpenVenue()) return { ok: false, msg: T('Сначала оформите ИП / ФОП или компанию в «Госуслугах»', 'Спочатку оформіть ФОП або компанію в «Держпослугах»', 'Register as self‑employed or a company first (Gov app)') };
   const cost = openCost(type, spot);
   if (!spend(cost, 'biz', T(`Открытие: ${L(def.n)}`, `Відкриття: ${L(def.n)}`, `Opening: ${L(def.n)}`))) return { ok: false, msg: T('Не хватает денег', 'Не вистачає грошей', 'Not enough money') };
-  const v = { id: uid('vn'), type, spot, city: s.player.city, name: `${L(def.n)} «${(s.biz?.name || s.player.name || 'Мой').slice(0, 18)}»`, permitAt: s.t + DAY, eq: [], stock: [], prices: {}, off: {}, staff: [], clean: 100, rating: 3.5, closedUntil: 0, pestUntil: 0, wasteUntil: 0, oilUntil: 0, open: true, log: [], day: { rev: 0, n: 0, lost: 0, cost: 0 }, hist: [], nextSES: s.t + DAY * new RNG(uid('ses')).int(4, 8), nextFire: s.t + DAY * new RNG(uid('fire')).int(6, 12), opened: s.t, rentPaid: s.t + 7 * DAY };
+  const v = { id: uid('vn'), type, spot, city: s.player.city, name: `${L(def.n)} «${(s.biz?.name || s.player.name || 'Мой').slice(0, 18)}»`, permitAt: s.t + wt(DAY), eq: [], stock: [], prices: {}, off: {}, staff: [], clean: 100, rating: 3.5, closedUntil: 0, pestUntil: 0, wasteUntil: 0, oilUntil: 0, open: true, log: [], day: { rev: 0, n: 0, lost: 0, cost: 0 }, hist: [], nextSES: s.t + DAY * new RNG(uid('ses')).int(4, 8), nextFire: s.t + DAY * new RNG(uid('fire')).int(6, 12), opened: s.t, rentPaid: s.t + 7 * DAY };
   vstate().push(v); stat('venuesOpened'); addXP(40);
   vlog(v, T(`Аренда на 7 дней и разрешение (будет через сутки): ${fmt(cost)}`, `Оренда на 7 днів і дозвіл (буде за добу): ${fmt(cost)}`, `7 days' rent and the permit (ready in a day): ${fmt(cost)}`));
   emit('biz');
@@ -268,7 +269,7 @@ function inspections(v) {
     else {
       charge(fine, 'fine', T(`Штраф СЭС: ${v.name}`, `Штраф СЕС: ${v.name}`, `Sanitary fine: ${v.name}`));
       const close = g.length >= 3 || g.some((x) => x.k === 'dirty' && v.clean < 20);
-      if (close) v.closedUntil = s.t + DAY;
+      if (close) v.closedUntil = s.t + wt(DAY);
       vlog(v, `🧪 ${T('СЭС', 'СЕС', 'Sanitary')}: ${g.map((x) => gapName(x)).join(', ')} — ${fmt(fine)}${close ? ' · ' + T('закрыто на сутки', 'зачинено на добу', 'closed for a day') : ''}`);
       notify('business', T('Проверка СЭС', 'Перевірка СЕС', 'Sanitary inspection'), `${v.name}: ${g.length} ${T('нарушений', 'порушень', 'violations')}, ${T('штраф', 'штраф', 'fine')} ${fmt(fine)}${close ? ' · ' + T('закрыто на сутки', 'зачинено на добу', 'closed for a day') : ''}`);
     }
@@ -281,7 +282,7 @@ function inspections(v) {
     else {
       charge(fine, 'fine', T(`Штраф пожарной инспекции: ${v.name}`, `Штраф пожежної інспекції: ${v.name}`, `Fire inspection fine: ${v.name}`));
       const close = g.length >= 3;
-      if (close) v.closedUntil = s.t + DAY;
+      if (close) v.closedUntil = s.t + wt(DAY);
       vlog(v, `🧯 ${T('Пожарная', 'Пожежна', 'Fire')}: ${g.map((x) => gapName(x)).join(', ')} — ${fmt(fine)}${close ? ' · ' + T('закрыто на сутки', 'зачинено на добу', 'closed for a day') : ''}`);
       notify('business', T('Пожарная проверка', 'Пожежна перевірка', 'Fire inspection'), `${v.name}: ${g.length} ${T('нарушений', 'порушень', 'violations')}, ${T('штраф', 'штраф', 'fine')} ${fmt(fine)}`);
     }
@@ -312,7 +313,7 @@ export function placeOrder(venueId, lines) {
   if (!v || !lines.length) return { ok: false };
   const total = lines.reduce((a, l) => a + linePrice(l.kind, l.id, v) * l.qty, 0) + 4;
   if (!spend(total, 'biz', T(`Поставщик → ${v.name}`, `Постачальник → ${v.name}`, `Supplier → ${v.name}`))) return { ok: false, msg: T('Не хватает денег', 'Не вистачає грошей', 'Not enough money') };
-  const eta = s.t + new RNG(uid('vo')).int(120, 480);
+  const eta = s.t + wt(new RNG(uid('vo')).int(120, 480));
   s.vorders.push({ id: uid('vo'), venue: venueId, lines, eta, total });
   vlog(v, `🚚 ${T('Заказ у Поставщика', 'Замовлення в Постачальника', 'Supplier order')}: ${lines.length} ${T('поз.', 'поз.', 'lines')}, ${fmt(total)}`);
   emit('biz');

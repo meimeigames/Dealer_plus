@@ -15,6 +15,7 @@ import { strike } from './support.js';
 import { arrest } from './crime.js';
 import { makeHot, watchHot } from './hot.js';
 import { bannedListing, bannedBoxListing } from './banned.js';
+import { wt } from '../core/wait.js';
 
 // ---------------------------------------------------------------- installed apps
 export function ensurePhone(allApps) {
@@ -32,7 +33,9 @@ export const isInstalled = (id) => !APP_META[id] || (G.s.installed || []).includ
 export const isSystem = (id) => SYSTEM_APPS.includes(id);
 export const vpnActive = () => !!(G.s.vpn?.on && G.s.vpn.until > G.s.t);
 export const downloading = (id) => G.s.dl?.[id];
-export function dlProgress(id) { const d = G.s.dl?.[id]; if (!d) return 0; return clamp((G.s.t - d.start) / Math.max(1, d.end - d.start), 0, 1); }
+// downloads run on real seconds (Date.now): 10–23 s depending on the app size, a VPN adds a couple
+export function dlProgress(id) { const d = G.s.dl?.[id]; if (!d) return 0; if (!d.rs) return 1; return clamp((Date.now() - d.rs) / Math.max(1, d.re - d.rs), 0, 1); }
+export const dlLeftSec = (id) => { const d = G.s.dl?.[id]; return d?.re ? Math.max(0, Math.ceil((d.re - Date.now()) / 1000)) : 0; };
 
 // download time grows with the app size; a VPN slows it down a bit
 export function startDownload(app) {
@@ -45,10 +48,11 @@ export function startDownload(app) {
     if (!spend(meta.price, 'apps', T(`Покупка: ${L(app.name)}`, `Покупка: ${L(app.name)}`, `Purchase: ${L(app.name)}`))) return { ok: false, msg: T('Не хватает денег', 'Не вистачає грошей', 'Not enough money') };
     (s.bought ||= []).push(app.id);
   }
-  const mins = Math.max(2, Math.round((meta.mb || 40) / 22)) + (vpnActive() ? 1 : 0);
-  s.dl[app.id] = { start: s.t, end: s.t + mins };
+  const secs = Math.round(Math.min(23, Math.max(10, 10 + (meta.mb || 40) / 18)) + (vpnActive() ? 2 : 0));
+  const now = Date.now();
+  s.dl[app.id] = { rs: now, re: now + secs * 1000 };
   emit('apps');
-  return { ok: true, mins };
+  return { ok: true, secs };
 }
 export function uninstall(id) {
   const s = G.s;
@@ -59,15 +63,23 @@ export function uninstall(id) {
   return true;
 }
 export const PHONE = { nameOf: (id) => id };
-export function phoneTick() {
-  const s = G.s;
-  for (const [id, d] of Object.entries(s.dl || {})) {
-    if (d.end > s.t) continue;
+// called every real second (sim.js) and every game minute: finished downloads get installed
+export function dlTick() {
+  const s = G.s; if (!s?.dl) return;
+  const now = Date.now();
+  let live = false;
+  for (const [id, d] of Object.entries(s.dl)) {
+    if (d.re && d.re > now) { live = true; continue; }
     delete s.dl[id];
     if (!s.installed.includes(id)) s.installed.push(id);
-    notify('appstore', T('Приложение установлено', 'Застосунок встановлено', 'App installed'), PHONE.nameOf(id), { go: [id] });
+    notify('appstore', T('Приложение установлено', 'Застосунок встановлено', 'App installed'), PHONE.nameOf(id), { go: [id], silent: true });
     emit('apps');
   }
+  if (live) emit('dl'); // the progress rings on the home screen and in the store move every second
+}
+export function phoneTick() {
+  const s = G.s;
+  dlTick();
   if (s.vpn?.on && s.vpn.until <= s.t) { s.vpn.on = false; notify('vpn', 'VPN', T('Подписка закончилась — соединение не защищено', 'Підписка скінчилася — зʼєднання не захищене', 'Subscription ended — connection unprotected')); emit('apps'); }
   darkTick();
 }
@@ -160,7 +172,7 @@ function darkFeed() {
     if (hot) makeHot(it, rng, { known: true });
     s.dark.feed.splice(rng.int(0, s.dark.feed.length), 0, { id: uid('dk'), item: it, kind: hot ? 'hot' : 'grey', price: nicePrice(Math.max(5, clean * rng.float(0.18, 0.28)), cur), seller: sellerFor(rng, hot ? 'hot' : 'grey'), sting: rng.chance(0.75), clean, bait: true });
   }
-  s.dark.at = s.t + 240 - (s.t % 240);
+  s.dark.at = s.t + wt(240);
   return s.dark.feed;
 }
 export const darkListings = () => darkFeed();

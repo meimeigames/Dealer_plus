@@ -8,7 +8,7 @@ import { icon } from '../ui/icons.js';
 import { go, rerender, toast, confirmBox, openApp, UI, appName, renderHome, choose } from '../ui/shell.js';
 import { img, empty } from '../ui/comp.js';
 import { APP_META, APP_CATS } from '../data/appmeta.js';
-import { isInstalled, isSystem, downloading, dlProgress, startDownload, uninstall, vpnActive, VPN_PLANS, buyVpn, toggleVpn, darkListings, darkBuy, darkUnlock, unlockPrice, darkBoost, BOOST_PRICE, DARK_KINDS } from '../game/phone.js';
+import { isInstalled, isSystem, downloading, dlProgress, dlLeftSec, startDownload, uninstall, vpnActive, VPN_PLANS, buyVpn, toggleVpn, darkListings, darkBuy, darkUnlock, unlockPrice, darkBoost, BOOST_PRICE, DARK_KINDS } from '../game/phone.js';
 import { openSales, saleLog, afterSales, startSale, cancelSale, saleRisk, complainRisk, offerFor, traceOfB, bMarksLeft } from '../game/banned.js';
 import { MARKS, traceOf, catchChance, riskOf, markLeft, fenceOffer, fenceSell, darkOrders, orderPay, fillOrder, recordWipePrice, wipeRecord, docsPrice, fakeDocs } from '../game/hot.js';
 import { CATS } from '../data/catalog.js';
@@ -23,7 +23,7 @@ function getBtn(a) {
   const meta = APP_META[a.id] || {};
   if (isInstalled(a.id)) return `<button class="getb" data-a="openA" data-v="${a.id}">${T('ОТКРЫТЬ', 'ВІДКРИТИ', 'OPEN')}</button>`;
   const d = downloading(a.id);
-  if (d) { const p = Math.round(dlProgress(a.id) * 100); return `<div class="dlring" style="--p:${p}"><span data-cd="${d.end}"></span></div>`; }
+  if (d) { const p = Math.round(dlProgress(a.id) * 100); return `<div class="dlring" data-dlp="${a.id}" style="--p:${p}"><span class="dlt">${dlLeftSec(a.id)}${T('с', 'с', 's')}</span></div>`; }
   const owned = (G.s.bought || []).includes(a.id);
   return `<button class="getb" data-a="get" data-v="${a.id}">${meta.price && !owned ? fmt(meta.price) : T('ЗАГРУЗИТЬ', 'ЗАВАНТАЖИТИ', 'GET')}</button>`;
 }

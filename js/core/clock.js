@@ -1,20 +1,16 @@
-// Game clock speed. `speed` = game minutes that pass in one real minute (60 = the old 1 s → 1 min, a game day in
-// 24 real minutes). The default is 12: a game day lasts 2 real hours. Things the player thinks of in real minutes
-// (a job application cooldown, a buyer's complaint window, wholesale box refreshes) use rt(), so they keep their
-// real length at any speed.
+// Game clock: one game day = 24 real hours for every player (1 game minute = 1 real minute).
+// Waiting is not real‑life long, though: wt() (core/wait.js) squeezes a designed wait ("2 hours delivery",
+// "3 days of renovation") to what it was on the old 2‑hour day, at most 20 real minutes.
+// Things that happen at random (buyers, new listings, bids) keep their old lively pace: the simulation runs its
+// "activity" step ACT_K times per game minute (see sim.js).
 import { G } from './state.js';
 import { setTimeK } from './i18n.js';
 
-export const DEFAULT_SPEED = 12;
-export const SPEEDS = [
-  { v: 60, n: ['24 мин', '24 хв', '24 min'] },
-  { v: 24, n: ['1 час', '1 година', '1 hour'] },
-  { v: 12, n: ['2 часа', '2 години', '2 hours'] },
-  { v: 4, n: ['6 часов', '6 годин', '6 hours'] },
-  { v: 1, n: ['24 часа', '24 години', '24 hours'] },
-];
-export const speed = () => { const v = +G.s?.settings?.speed; return SPEEDS.some((x) => x.v === v) ? v : DEFAULT_SPEED; };
+export const DEFAULT_SPEED = 1;
+export const ACT_K = 12; // activity steps per game minute (= the old default pace of 12 game minutes per real minute)
+export const speed = () => 1;
 // game minutes that pass during `realMin` real minutes
 export const rt = (realMin) => Math.max(1, Math.round(realMin * speed()));
-// keeps the duration formatter (real time on screen) in step with the clock; `mult` = difficulty speed‑up
-export const syncClock = (mult = 1) => setTimeK(60 / (speed() * mult));
+export { wt } from './wait.js';
+// keeps the duration formatter (real time on screen) in step with the clock
+export const syncClock = () => setTimeK(60 / speed());

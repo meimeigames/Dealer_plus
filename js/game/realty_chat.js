@@ -9,6 +9,7 @@ import { RNG } from '../core/rng.js';
 import { fmt, nicePrice } from '../core/money.js';
 import { spend, notify, stat, addXP, canAfford } from './player.js';
 import { factsOf, dealOf, findListing, priceFor, perDayOf, tierName } from './housing.js';
+import { wt } from '../core/wait.js';
 
 const OWNERS = [['Галина Петровна', 'Галина Петрівна', 'Galina'], ['Сергей', 'Сергій', 'Serhiy'], ['Ирина', 'Ірина', 'Iryna'], ['Олег Николаевич', 'Олег Миколайович', 'Oleh'], ['Марина', 'Марина', 'Maryna'], ['Дмитрий', 'Дмитро', 'Dmytro'], ['Тамара Ивановна', 'Тамара Іванівна', 'Tamara'], ['Артём', 'Артем', 'Artem'], ['Наталья', 'Наталія', 'Natalia'], ['Виктор Степанович', 'Віктор Степанович', 'Viktor'], ['Алина', 'Аліна', 'Alina'], ['Рустам', 'Рустам', 'Rustam'], ['Людмила', 'Людмила', 'Liudmyla'], ['Игорь', 'Ігор', 'Ihor']];
 const AGENTS = [['Максим', 'Максим', 'Max'], ['Юлия', 'Юлія', 'Yulia'], ['Денис', 'Денис', 'Denys'], ['Кристина', 'Христина', 'Kristina'], ['Антон', 'Антон', 'Anton'], ['Оксана', 'Оксана', 'Oksana'], ['Вадим', 'Вадим', 'Vadym']];
@@ -92,7 +93,7 @@ export function ask(id, k) {
   const r = new RNG(`rq|${id}|${k}|${s.t}`);
   // agents answer fast, owners whenever they look at the phone; a "ghost" never answers
   const delay = f.avail === 'ghost' && c.st !== 'ok' ? 9 : l.agency ? r.int(1, 3) : r.int(2, 6);
-  c.wait = { at: s.t + delay, q: k, again };
+  c.wait = { at: s.t + wt(delay), q: k, again };
   if (c.st === 'new') c.st = 'wait';
   emit('house');
   return { ok: true };
@@ -126,7 +127,7 @@ function answer(c, l) {
     c.st = 'ok';
     if (f.hold) {
       c.holdAsk = nicePrice(priceFor(l, bestPeriod(l)) * 0.15);
-      c.holdUntil = G.s.t + 180;
+      c.holdUntil = G.s.t + wt(180);
       say(T(`Если нужно — придержу за вами за задаток ${fmt(c.holdAsk)}, он пойдёт в счёт оплаты. Иначе сдам первому, кто приедет.`, `Якщо треба — притримаю за вами за завдаток ${fmt(c.holdAsk)}, він піде в рахунок оплати. Інакше здам першому, хто приїде.`, `If you like, I’ll hold it for a ${fmt(c.holdAsk)} deposit that counts towards the rent. Otherwise it goes to whoever shows up first.`));
     }
     return;

@@ -10,6 +10,7 @@ import { fmt, nicePrice } from '../core/money.js';
 import { day, brandMult } from './economy.js';
 import { makePlate } from './items.js';
 import { cardEffects, ensureCards, currentBank, cardsTick, payCashback } from './cards.js';
+import { wt } from '../core/wait.js';
 
 // ---------------------------------------------------------------- credit
 export function creditInfo() {
@@ -225,7 +226,7 @@ export function numbersMarket() {
       n.price = nicePrice(n.value * rng.float(0.75, 1.35), countryOf(s.player.city).cur);
       s.numbers.market.push(n);
     }
-    s.numbers.refreshAt = s.t + 600; s.numbers.country = cid;
+    s.numbers.refreshAt = s.t + wt(600); s.numbers.country = cid;
   }
   return s.numbers.market;
 }

@@ -86,6 +86,7 @@ setInterval(checkUpdate, 5 * 60 * 1000);
 function wire() {
   for (const ev of RERENDER_ON) on(ev, () => safeRerender(ev));
   on('apps', () => { if (!UI.app) renderHome(); });
+  on('dl', () => import('./ui/home.js').then((m) => m.dlRings()));
   on('tick', () => {
     renderStatus();
     liveUpdate();

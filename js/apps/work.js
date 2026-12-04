@@ -17,6 +17,7 @@ import { playMini } from '../mini/engine.js';
 import { regName, regColors } from './common.js';
 import { sfx } from '../ui/sfx.js';
 import { useEnergy, hasEnergy } from '../game/needs.js';
+import { wt } from '../core/wait.js';
 
 // ---------------------------------------------------------------- JOBS
 function jobMain() {
@@ -174,7 +175,7 @@ export const freeApp = {
       const s = G.s;
       if (!hasEnergy(8)) return toast(T('Нет сил', 'Немає сил', 'Too tired'), 'r');
       useEnergy(8);
-      s.dumpAt = s.t + 60;
+      s.dumpAt = s.t + wt(60);
       const r = await playMini('dig', { title: T('Мусорка', 'Смітник', 'Dumpster'), pass: 0.4 });
       if (r.quit) return;
       let bonus = 0;

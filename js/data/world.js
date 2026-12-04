@@ -1,4 +1,5 @@
 // World: countries, cities, currencies and the local (fictional) service brands per region.
+import { wt } from '../core/wait.js';
 export const CURRENCIES = {
   USD: { sym: '$', rate: 1, before: true, name: ['Доллар США', 'Долар США', 'US Dollar'] },
   EUR: { sym: '€', rate: 0.92, before: false, name: ['Евро', 'Євро', 'Euro'] },
@@ -173,17 +174,17 @@ export function distanceKm(a, b) {
 // land groups that can be reached by ground transport
 export const sameLand = (a, b) => countryOf(a).land === countryOf(b).land;
 
-// Transport options between two cities (times in game minutes = real seconds).
+// Transport options between two cities (times in game minutes, squeezed by wt(): at most 20 real minutes).
 export function routes(from, to, hasCar) {
   const km = distanceKm(from, to);
   const cross = countryOf(from).id !== countryOf(to).id;
   const fee = cross ? 25 : 0;
   const out = [];
-  if (km > 250) out.push({ mode: 'plane', price: 50 + km * 0.015 + fee, time: Math.round(45 + km / 62) });
+  if (km > 250) out.push({ mode: 'plane', price: 50 + km * 0.015 + fee, time: wt(Math.round(45 + km / 62)) });
   if (sameLand(from, to)) {
-    if (km < 9000) out.push({ mode: 'train', price: 15 + km * 0.008 + fee, time: Math.round(10 + km / 15.6) });
-    if (km < 3500) out.push({ mode: 'bus', price: 8 + km * 0.005 + fee, time: Math.round(15 + km / 11) });
-    if (hasCar && km < 6000) out.push({ mode: 'car', price: km * 0.009 + fee, time: Math.round(10 + km / 13) });
+    if (km < 9000) out.push({ mode: 'train', price: 15 + km * 0.008 + fee, time: wt(Math.round(10 + km / 15.6)) });
+    if (km < 3500) out.push({ mode: 'bus', price: 8 + km * 0.005 + fee, time: wt(Math.round(15 + km / 11)) });
+    if (hasCar && km < 6000) out.push({ mode: 'car', price: km * 0.009 + fee, time: wt(Math.round(10 + km / 13)) });
   }
   return out;
 }

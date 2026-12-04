@@ -17,6 +17,7 @@ import { makeListing, deliveryTime, marketEstimate } from './market.js';
 import { fmt, nicePrice, rate } from '../core/money.js';
 import { recordMult, paperPenalty } from './crime.js';
 import { noteHotSale } from './hot.js';
+import { wt } from '../core/wait.js';
 
 // ---------------------------------------------------------------- car market
 export const CAR_CLASSES = [
@@ -41,7 +42,7 @@ export function autoFeed() {
     const items = [];
     const size = CITY[s.player.city]?.size || 1;
     for (let i = 0; i < 14 + size * 6; i++) items.push(makeListing(rng, s.player.city, { cat: rng.chance(0.78) ? 'cars' : 'bikes', maxVal: 2e6 }));
-    f = s.feeds[key] = { refreshAt: s.t + 900, items, city: s.player.city, auto: true };
+    f = s.feeds[key] = { refreshAt: s.t + wt(900), items, city: s.player.city, auto: true };
   }
   return f;
 }
@@ -173,7 +174,7 @@ export function lots() {
 // (no trip needed), it comes by express cargo with customs included, you open it and see what fell out and
 // how many. Four new boxes every 5 minutes; an "anything" box can hold literally any phone in the game.
 export const BOX_WIN = () => rt(5); // new boxes every 5 real minutes
-export const BOX_DELIVERY = 720; // 12 game hours
+export const BOX_DELIVERY = wt(720); // 12 story hours → a few real minutes
 export const BOX_THEMES = {
   all: { n: ['Всё подряд', 'Усе підряд', 'Anything goes'], e: '🎲', f: () => true },
   flag: { n: ['Флагманы', 'Флагмани', 'Flagships'], e: '💎', f: (m) => m.price >= 900 },
@@ -380,8 +381,8 @@ export function cargoHome() {
   if (!spend(fee, 'customs', T('Карго «под ключ» из Шэньчжэня', 'Карго «під ключ» із Шеньчжені', 'Door‑to‑door cargo from Shenzhen'))) return { ok: false, msg: T(`Нужно ${fmt(fee)}`, `Потрібно ${fmt(fee)}`, `Need ${fmt(fee)}`) };
   // the road home: rarely a customs hold (extra duty, a few days), clones seized with a fine, a crushed box
   const n = items.length, f = n / 100, R = new RNG(`cargo|${s.id}|${s.t}`);
-  const b = { id: uid('cg'), n, at: s.t, eta: s.t + 2 * 1440, to: home, hold: 0, duty: 0, seized: 0, fine: 0, crushed: 0 };
-  if (R.chance(0.015 + 0.03 * f)) { b.hold = R.int(2, 5); b.eta += b.hold * 1440; b.duty = Math.round(value * R.float(0.05, 0.1)); }
+  const b = { id: uid('cg'), n, at: s.t, eta: s.t + wt(2 * 1440), to: home, hold: 0, duty: 0, seized: 0, fine: 0, crushed: 0 };
+  if (R.chance(0.015 + 0.03 * f)) { b.hold = R.int(2, 5); b.eta += wt(b.hold * 1440); b.duty = Math.round(value * R.float(0.05, 0.1)); }
   let ship = items;
   const clones = items.filter((it) => it.fake);
   if (clones.length && R.chance(Math.min(0.8, 0.3 + 0.1 * f + clones.length * 0.02))) {
@@ -415,7 +416,7 @@ export function cargoArrived(id) {
 // "a wholesale deal for N phones" notifications
 export function supTick() {
   const s = G.s, st = supState();
-  if (s.t % 30) return;
+  if (s.t % 5) return;
   // boxes that arrived: one message each
   for (const o of myBoxes()) if (!o.notified && s.t >= o.eta) {
     o.notified = true;

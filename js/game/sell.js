@@ -20,6 +20,7 @@ import { risk } from './crime.js';
 import { deliveryTime } from './market.js';
 import { collectionBonus } from './quests.js';
 import { noteHotSale, dealCheck } from './hot.js';
+import { wt } from '../core/wait.js';
 
 export const PLATFORMS = {
   classifieds: { fee: 0, rate: 1, n: (c) => c.apps.classifieds[0], lvl: 1 },
@@ -84,12 +85,12 @@ export function glut(it, city = G.s.player.city) {
   return { same, flood: Math.round(flood), ...glutK(same, flood) };
 }
 function addFlood(city, m) { const s = G.s; s.econ.flood ||= {}; const k = floodKey(city, m); s.econ.flood[k] = (s.econ.flood[k] || 0) + 1; }
-function floodDecay() { const f = G.s.econ?.flood; if (!f) return; for (const k in f) { f[k] *= 0.972; if (f[k] < 0.3) delete f[k]; } } // about −50% a day
+// market saturation from your own ads fades by about half every 2 hours of play (called every 5 game minutes)
+export function floodDecay() { const f = G.s.econ?.flood; if (!f) return; for (const k in f) { f[k] *= 0.972; if (f[k] < 0.3) delete f[k]; } }
 
 // ---------------------------------------------------------------- buyer generation
 export function sellTick() {
   const s = G.s;
-  if (s.t % 60 === 0) floodDecay();
   // how many ads each model has in each city
   const items = new Map(s.inv.map((i) => [i.id, i]));
   const count = new Map(), perCat = new Map();
@@ -407,7 +408,7 @@ export function finishSale(sale, instant = false) {
   // after some time: review or claim
   s.pendingFeedback ||= [];
   const claim = chance(sale.fakeClaim) ? 'fake' : chance(sale.claimP) ? 'defect' : chance(sale.bogus || 0) ? 'bogus' : null;
-  s.pendingFeedback.push({ sale, at: s.t + 40 + Math.floor(Math.random() * 120), claim });
+  s.pendingFeedback.push({ sale, at: s.t + wt(40 + Math.floor(Math.random() * 120)), claim });
   notify('bank', T('Оплата получена', 'Оплату отримано', 'Payment received'), `${sale.title}: ${fmt(sale.payout)} (${profit >= 0 ? '+' : ''}${fmt(profit)})`);
   emit('money');
 }
@@ -457,7 +458,7 @@ export function resolveClaim(c, how) {
     charge(sale.payout, 'refund', sale.title);
     const it = sale.itemSnap; it.listed = false; it.paid = sale.paid;
     // item is shipped back
-    s.deliveries.push({ id: uid('d'), kind: 'in', item: it, from: s.player.city, to: s.player.city, start: s.t, eta: s.t + 120, price: 0, who: c.npc.name, ret: true });
+    s.deliveries.push({ id: uid('d'), kind: 'in', item: it, from: s.player.city, to: s.player.city, start: s.t, eta: s.t + wt(120), price: 0, who: c.npc.name, ret: true });
     addReview(3, T('Вернул деньги, но осадок остался.', 'Повернув гроші, але осад лишився.', 'Refunded, but not great.'));
     c.msgs.push({ f: 'me', tx: T('Хорошо, верну деньги — отправьте вещь обратно.', 'Добре, поверну гроші — надішліть річ назад.', 'OK, I’ll refund — send it back.'), t: s.t });
   } else if (how === 'partial') {

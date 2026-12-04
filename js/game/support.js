@@ -12,6 +12,7 @@ import { AGENTS, SUPPORT, REVIEW_BAD } from '../data/talk_common.js';
 import { charge, earn, addReview, removeReview, notify, addXP, stat, getItem, removeItem } from './player.js';
 import { itemTitle, defectName } from './items.js';
 import { fill } from './talk.js';
+import { wt } from '../core/wait.js';
 
 export const BAN_STRIKES = 3;
 const DAY = 1440;
@@ -33,7 +34,7 @@ function newTicket(type, title, data, eta) {
   const s = G.s;
   const r = new RNG(`${s.id}:tk:${sup().tickets.length}:${s.t}`);
   const agent = L(r.pick(AGENTS));
-  const t = { id: uid('t'), type, title, st: 'open', at: s.t, eta: s.t + eta, mid: s.t + Math.floor(eta / 2), agent, data, msgs: [], unread: 1 };
+  const t = { id: uid('t'), type, title, st: 'open', at: s.t, eta: s.t + wt(eta), mid: s.t + Math.floor(wt(eta) / 2), agent, data, msgs: [], unread: 1 };
   t.msgs.push({ f: 'agent', tx: fill(L(r.pick(SUPPORT.ack)), { agent }), t: s.t });
   sup().tickets.unshift(t);
   if (sup().tickets.length > 60) sup().tickets.length = 60;
@@ -104,7 +105,7 @@ export function strike(reason) {
   st.strikes++;
   notify('market', T('Предупреждение от площадки', 'Попередження від майданчика', 'Platform warning'), `${reason} (${st.strikes}/${BAN_STRIKES})`);
   if (st.strikes >= BAN_STRIKES) {
-    st.banUntil = G.s.t + 2 * DAY; st.strikes = 0;
+    st.banUntil = G.s.t + wt(2 * DAY); st.strikes = 0;
     notify('market', T('Объявления заморожены', 'Оголошення заморожено', 'Listings frozen'), T('На 2 дня за нарушения правил. Можно подать апелляцию в поддержку.', 'На 2 дні за порушення правил. Можна подати апеляцію до підтримки.', 'For 2 days for rule breaking. You can appeal to support.'));
     for (const l of G.s.listings) l.frozen = true;
   }
@@ -143,7 +144,7 @@ function resolve(t, r) {
       const fee = sale.price * 0.1;
       charge(sale.payout + fee, 'refund', T(`Возврат по решению поддержки: ${sale.title}`, `Повернення за рішенням підтримки: ${sale.title}`, `Refund by support decision: ${sale.title}`));
       const it = sale.itemSnap; it.listed = false; it.paid = sale.paid;
-      s.deliveries.push({ id: uid('d'), kind: 'in', item: it, from: s.player.city, to: s.player.city, start: s.t, eta: s.t + 120, price: 0, who: c.npc.name, ret: true });
+      s.deliveries.push({ id: uid('d'), kind: 'in', item: it, from: s.player.city, to: s.player.city, start: s.t, eta: s.t + wt(120), price: 0, who: c.npc.name, ret: true });
       const why = t.data.claim === 'fake' ? T('Товар оказался подделкой.', 'Товар виявився підробкою.', 'The item turned out to be fake.') : t.data.lie ? T('В переписке вы скрыли дефект — это нарушение правил.', 'У листуванні ви приховали дефект — це порушення правил.', 'You hid a defect in the chat — that breaks the rules.') : T('Дефект не был указан в объявлении.', 'Дефект не був зазначений в оголошенні.', 'The defect wasn’t in the listing.');
       lose(`${why} ${T(`Возврат ${fmt(sale.payout)} + сбор ${fmt(fee)}.`, `Повернення ${fmt(sale.payout)} + збір ${fmt(fee)}.`, `Refund ${fmt(sale.payout)} + fee ${fmt(fee)}.`)}`, T('Решение принято в пользу покупателя.', 'Рішення ухвалено на користь покупця.', 'Decision in the buyer’s favour.'));
       addReview(1, L(r.pick(REVIEW_BAD)), { buyer: c.npc.name, fair: true });
@@ -170,7 +171,7 @@ function resolve(t, r) {
       stat('disputesWon');
     } else lose(T('Товар соответствует объявлению. «Не подошло» — не основание для возврата.', 'Товар відповідає оголошенню. «Не підійшло» — не підстава для повернення.', 'The item matches the listing. “Didn’t suit me” isn’t grounds for a refund.'));
   } else if (t.type === 'ban') {
-    if (chance(0.6)) { s.support.banUntil = Math.min(s.support.banUntil, s.t + 120); win(T('Доступ восстановим через 2 часа. Пожалуйста, не нарушайте правила.', 'Доступ відновимо за 2 години. Будь ласка, не порушуйте правил.', 'Access restored in 2 hours. Please follow the rules.')); }
+    if (chance(0.6)) { s.support.banUntil = Math.min(s.support.banUntil, s.t + wt(120)); win(T('Доступ восстановим через 10 минут. Пожалуйста, не нарушайте правила.', 'Доступ відновимо за 10 хвилин. Будь ласка, не порушуйте правил.', 'Access restored in 2 hours. Please follow the rules.')); }
     else lose(T('Ограничение снимется автоматически по окончании срока.', 'Обмеження зніметься автоматично після закінчення строку.', 'The restriction lifts automatically when it ends.'));
   } else {
     t.outcome = 'win';

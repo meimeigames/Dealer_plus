@@ -9,6 +9,7 @@ import { fmt } from '../core/money.js';
 import { modelValue } from '../data/catalog.js';
 import { TOOLS, CONS, PART_NAMES, MODEL_PART_CATS, QUALITY, partPrice, partKey, recipeFor, PART_BROKEN_BY } from '../data/parts.js';
 import { earn, removeItem } from './player.js';
+import { wt } from '../core/wait.js';
 
 const base = (it) => modelValue(modelOf(it));
 // the quick fix plays the most characteristic step of the full recipe, not a generic "drag the part"
@@ -19,7 +20,7 @@ export function repairQuote(it, code) {
   if (!d?.fix) return null;
   const k = 1 - upLevel('hands') * 0.12;
   const parts = Math.max(2, base(it) * d.fix[1] * k);
-  return { game: themedGame(code) || { dent: 'dentfix', screen: 'ph_heat' }[d.fix[0]] || d.fix[0], parts, master: parts * 1.7 + 5, time: Math.round(d.fix[2] * k) };
+  return { game: themedGame(code) || { dent: 'dentfix', screen: 'ph_heat' }[d.fix[0]] || d.fix[0], parts, master: parts * 1.7 + 5, time: wt(Math.round(d.fix[2] * k)) };
 }
 export const busy = (itemId) => G.s.repairs.some((r) => r.itemId === itemId);
 
@@ -199,7 +200,7 @@ export const gradeCost = (it) => 25 + itemValue(it, G.s.player.city, 'known') * 
 export function sendToGrading(it) {
   if (it.grade || it.sealed || busy(it.id)) return { ok: false };
   if (!spend(gradeCost(it), 'service', it.cat === 'cards' ? 'PZA' : 'CGS')) return { ok: false, msg: T('Не хватает денег', 'Не вистачає грошей', 'Not enough money') };
-  G.s.repairs.push({ id: uid('r'), itemId: it.id, kind: 'grade', done: G.s.t + 600, start: G.s.t });
+  G.s.repairs.push({ id: uid('r'), itemId: it.id, kind: 'grade', done: G.s.t + wt(600), start: G.s.t });
   return { ok: true };
 }
 function computeGrade(it) {

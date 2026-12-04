@@ -11,6 +11,7 @@ import { PHONE_ACC } from '../data/phoneacc.js';
 import { spend, notify, stat, addXP, getItem } from './player.js';
 import { nicePrice } from '../core/money.js';
 import { countryOf } from '../data/world.js';
+import { wt } from '../core/wait.js';
 
 export function accState() { const s = G.s; s.pacc ||= { stock: {}, orders: [] }; return s.pacc; }
 export const accKey = (m, kind, tier) => `${m}|${kind}|${tier}`;
@@ -39,7 +40,7 @@ export function buyAcc(m, kind, tier, qty = 1) {
   if (!price) return { ok: false };
   const name = `${L(PHONE_ACC[kind][tier].n)} · ${MODEL[m].brand} ${MODEL[m].name}`;
   if (!spend(price, 'buy', name)) return { ok: false, msg: T('Не хватает денег', 'Не вистачає грошей', 'Not enough money') };
-  accState().orders.push({ id: uid('pa'), m, kind, tier, qty, eta: s.t + new RNG(uid('pae')).int(25, 70) });
+  accState().orders.push({ id: uid('pa'), m, kind, tier, qty, eta: s.t + wt(new RNG(uid('pae')).int(25, 70)) });
   stat('accBought');
   emit('pacc');
   return { ok: true };

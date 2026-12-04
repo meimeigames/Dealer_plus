@@ -12,6 +12,7 @@ import { canStore, addItem, spend, earn, charge, stat, addXP, upLevel, notify, l
 import { DISTRICTS, maxValForLevel } from './market.js';
 import { useEnergy, hasEnergy } from './needs.js';
 import { noteHotSale, dealCheck } from './hot.js';
+import { wt } from '../core/wait.js';
 
 // ---------------------------------------------------------------- free stuff
 export function freeFeed() {
@@ -20,7 +21,7 @@ export function freeFeed() {
   if (s.free.refreshAt <= s.t || s.free.city !== s.player.city) {
     const rng = new RNG(`${s.id}:free:${s.t}`);
     const n = 6 + upLevel('network');
-    s.free = { refreshAt: s.t + 480, city: s.player.city, items: [] };
+    s.free = { refreshAt: s.t + wt(480), city: s.player.city, items: [] };
     for (let i = 0; i < n; i++) s.free.items.push(makeGiveaway(rng));
   }
   return s.free;
@@ -98,7 +99,7 @@ export function pawnShop() {
   const s = G.s;
   if (s.pawn.refreshAt <= s.t || s.pawn.city !== s.player.city) {
     const rng = new RNG(`${s.id}:pawn:${s.t}`);
-    s.pawn = { refreshAt: s.t + 720, city: s.player.city, items: [] };
+    s.pawn = { refreshAt: s.t + wt(720), city: s.player.city, items: [] };
     for (let i = 0; i < 8; i++) {
       const item = makeItem(rng, { city: s.player.city, quality: 'good', maxVal: maxValForLevel() * 1.5, fakeMult: 0.4, lockRate: 0 });
       for (const d of item.defects) d.known = true;
@@ -124,7 +125,7 @@ export function wholesale() {
   const s = G.s;
   if (s.whole.refreshAt <= s.t || s.whole.city !== s.player.city) {
     const rng = new RNG(`${s.id}:whole:${s.t}`);
-    s.whole = { refreshAt: s.t + 900, city: s.player.city, deals: [] };
+    s.whole = { refreshAt: s.t + wt(900), city: s.player.city, deals: [] };
     const n = 3 + Math.floor(upLevel('network') / 2);
     for (let i = 0; i < n; i++) s.whole.deals.push(makeWholesale(rng));
   }
@@ -150,7 +151,7 @@ function makeWholesale(rng) {
   for (let i = 0; i < n; i++) items.push(makeItem(rng, { city: s.player.city, cat, quality: rng.chance(0.5) ? 'any' : 'junk', maxVal, lockRate: 0.15, fakeMult: 2.6 }));
   const total = items.reduce((a, it) => a + itemValue(it, s.player.city, 'true'), 0);
   const price = nicePrice(total * rng.float(0.5, 0.82), countryOf(s.player.city).cur);
-  return { id: uid('w'), cat, name: LOT_NAMES[cat] || LOT_NAMES.default, items, price, sold: false, until: s.t + 900 };
+  return { id: uid('w'), cat, name: LOT_NAMES[cat] || LOT_NAMES.default, items, price, sold: false, until: s.t + wt(900) };
 }
 export function buyWholesale(w) {
   if (w.sold) return { ok: false };
@@ -187,6 +188,7 @@ export const CONTAINERS = [
   { id: 'boutique', ic: '💎', n: ['Банкротство бутика', 'Банкрутство бутика', 'Boutique bankruptcy'], price: 25000, cnt: [6, 12], ev: 0.95, cats: ['watches', 'bags', 'jewelry', 'perfume', 'clothing', 'sneakers'], q: 'new', fake: 2.6, eta: 600, d: ['Остатки люксового магазина. Говорят, владелец подмешивал реплики.', 'Залишки люксового магазину. Кажуть, власник підмішував репліки.', 'A luxury shop’s leftovers. Rumour has it the owner mixed in replicas.'] },
   { id: 'estate', ic: '🏛', n: ['Наследство коллекционера', 'Спадок колекціонера', 'A collector’s estate'], price: 60000, cnt: [5, 10], ev: 0.96, cats: ['watches', 'art', 'antiques', 'jewelry', 'collectibles', 'cards', 'comics', 'instruments'], q: 'good', fake: 2.2, eta: 720, d: ['Родственники продают коллекцию не глядя. Среди подлинников бывают копии.', 'Родичі продають колекцію не дивлячись. Серед оригіналів бувають копії.', 'The heirs are selling the collection unseen. Copies hide among the originals.'] },
 ];
+for (const c of CONTAINERS) c.eta = wt(c.eta);
 export const contState = () => { const s = G.s; s.conts ||= { own: [], w: -1 }; return s.conts; };
 const CONT_WIN = 360; // what's on offer changes every 6 game hours
 export function containerOffers() {
@@ -312,7 +314,7 @@ export function auctions() {
 function makeLot(rng) {
   const s = G.s;
   const container = rng.chance(0.22);
-  const dur = rng.int(90, 360);
+  const dur = wt(rng.int(90, 360));
   if (container) {
     const items = []; const k = rng.int(3, 8);
     for (let i = 0; i < k; i++) { const it = makeItem(rng, { city: s.player.city, quality: rng.chance(0.6) ? 'junk' : 'any', maxVal: Math.max(400, maxValForLevel() / 3), rareBoost: 0.4, fakeMult: 2.4 }); if (!isVehicle(it)) items.push(it); }
@@ -334,7 +336,7 @@ export function placeBid(lot, amount) {
   if (amount > s.money) return { ok: false, msg: T('Ставка больше баланса', 'Ставка більша за баланс', 'Bid exceeds your balance') };
   lot.bid = amount; lot.bidder = s.player.name; lot.mine = true; lot.touched = true; lot.myBid = amount;
   (lot.hist ||= []).push({ who: s.player.name, amt: amount, t: s.t, me: true });
-  if (lot.end - s.t < 15) lot.end = s.t + 15; // anti-snipe extension
+  if (lot.end - s.t < 2) lot.end = s.t + 2; // anti-snipe extension
   stat('bids');
   return { ok: true };
 }
@@ -347,7 +349,7 @@ export function auctionTick() {
     if (s.t >= lot.end) { closeLot(lot); continue; }
     // bots respond to bids
     const left = lot.end - s.t;
-    const p = lot.mine ? (left < 20 ? 0.35 : 0.08) : 0.025;
+    const p = lot.mine ? (left < 3 ? 0.35 : 0.08) : 0.025;
     if (chance(p)) {
       const cand = lot.max.filter((b) => b.max > minNext(lot) && b.name !== lot.bidder);
       if (cand.length) {
@@ -355,7 +357,7 @@ export function auctionTick() {
         const was = lot.mine;
         lot.bid = minNext(lot); lot.bidder = b.name; lot.mine = false;
         (lot.hist ||= []).push({ who: b.name, amt: lot.bid, t: s.t });
-        if (left < 15) lot.end = s.t + 15;
+        if (left < 2) lot.end = s.t + 2;
         if (was) notify('auction', T('Вашу ставку перебили', 'Вашу ставку перебили', 'You were outbid'), `${lot.container ? T('Контейнер', 'Контейнер', 'Storage unit') : itemTitle(lot.item)} — ${fmt(lot.bid)}`, { go: ['auction', 'lot', { id: lot.id }] });
       }
     }
@@ -391,6 +393,7 @@ export function startOwnAuction(itemId, start, dur = 240) {
   const s = G.s;
   const it = getItem(itemId);
   if (!it || it.listed || it.shop) return false;
+  dur = wt(dur);
   it.listed = true; it.auction = { start, end: s.t + dur, bid: 0, bids: 0 };
   s.ownAuctions ||= [];
   s.ownAuctions.push({ itemId, start, end: s.t + dur });

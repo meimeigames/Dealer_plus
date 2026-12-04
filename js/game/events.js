@@ -7,6 +7,7 @@ import { makeItem, itemValue } from './items.js';
 import { maxValForLevel } from './market.js';
 import { nicePrice } from '../core/money.js';
 import { countryOf } from '../data/world.js';
+import { wt } from '../core/wait.js';
 
 const POOL = [
   { id: 'pickpocket', w: 3, ok: () => G.s.money > 15 },
@@ -18,9 +19,9 @@ const POOL = [
 ];
 export function eventsTick(blocked) {
   const s = G.s;
-  if (!s.nextEvent) s.nextEvent = s.t + rint(150, 300);
+  if (!s.nextEvent) s.nextEvent = s.t + wt(rint(150, 300));
   if (s.t < s.nextEvent || blocked || s.travel || s.level < 1) return;
-  s.nextEvent = s.t + rint(180, 420);
+  s.nextEvent = s.t + wt(rint(180, 420));
   const pool = POOL.filter((e) => e.ok());
   if (!pool.length) return;
   const rng = new RNG(`${s.id}:rev:${s.t}`);

@@ -14,6 +14,7 @@ import { uid, clamp } from '../core/util.js';
 import { fmt, nicePrice } from '../core/money.js';
 import { countryOf } from '../data/world.js';
 import { charge, notify, stat } from './player.js';
+import { wt } from '../core/wait.js';
 
 export function pcv() { const s = G.s; s.pcv ||= { lock: null, procs: [] }; return s.pcv; }
 const FAKE_NAMES = {
@@ -84,7 +85,7 @@ export function endTask(id) {
   const p = st.procs.find((x) => x.id === id);
   if (!p) return { ok: true };
   p.alive = false;
-  p.respawn = G.s.t + new RNG(uid('rs')).int(45, 120);
+  p.respawn = G.s.t + Math.max(4, wt(new RNG(uid('rs')).int(45, 120)));
   emit('pc');
   return { ok: true, bad: true };
 }
@@ -143,7 +144,7 @@ export function pcvTick() {
         charge(amt, 'scam', T('Списание: онлайн‑сервис', 'Списання: онлайн‑сервіс', 'Charge: online service'));
         notify('bank', T('Подозрительное списание', 'Підозріле списання', 'Suspicious charge'), `−${fmt(amt)} · ${T('онлайн‑сервис', 'онлайн‑сервіс', 'online service')}`);
       }
-      p.nextSteal = s.t + new RNG(uid('st')).int(240, 480);
+      p.nextSteal = s.t + wt(new RNG(uid('st')).int(240, 480));
     }
   }
   if (s.t % 60 === 0 && aliveMiners()) charge(0.05 * aliveMiners(), 'service', T('Электричество', 'Електрика', 'Electricity'));

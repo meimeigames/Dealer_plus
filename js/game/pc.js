@@ -14,6 +14,7 @@ import { stockOf, addPart, takePart } from './workshop.js';
 import { partPrice, partKey, PART_NAMES, QUALITY } from '../data/parts.js';
 import { slowK } from './pcvirus.js';
 import { fmt, nicePrice } from '../core/money.js';
+import { wt } from '../core/wait.js';
 
 export const SLOTS = ['cpu', 'mb', 'ram', 'gpu', 'drive', 'psu', 'case', 'cooler'];
 export const SLOT_NAME = {
@@ -106,8 +107,8 @@ export function pcTick() {
   if (s.t >= st.nextOrder && st.orders.length < 4) {
     const r = new RNG(`pco|${s.t}|${s.id}`);
     const k = r.weighted(ORDER_KINDS, (x) => x.w);
-    st.orders.push({ id: uid('po'), who: r.pick(BUYERS), k: k.k, need: { perf: k.perf, ram: k.ram, gpu: k.gpu, ssd: true }, budget: Math.round(r.float(k.budget[0], k.budget[1])), text: r.pick(k.txt), at: s.t, exp: s.t + r.int(600, 1400) });
-    st.nextOrder = s.t + r.int(40, 160);
+    st.orders.push({ id: uid('po'), who: r.pick(BUYERS), k: k.k, need: { perf: k.perf, ram: k.ram, gpu: k.gpu, ssd: true }, budget: Math.round(r.float(k.budget[0], k.budget[1])), text: r.pick(k.txt), at: s.t, exp: s.t + wt(r.int(600, 1400)) });
+    st.nextOrder = s.t + wt(r.int(40, 160));
     emit('pc');
   }
   // shipped builds: paid when the buyer gets them
@@ -221,7 +222,7 @@ export function hwStore() {
     const off = r.chance(0.3) ? r.int(8, 45) : 0;
     return { id: m.id, kind: hwKind(m), old: nicePrice(v * 1.12), price: nicePrice(v * 1.12 * (1 - off / 100)), off, rating: +(r.float(4.3, 4.9)).toFixed(1), reviews: r.int(40, 4000), stock: r.int(1, 9) };
   });
-  s.hw = { until: s.t + 1440 - (s.t % 1440), city: s.player.city, items };
+  s.hw = { until: s.t + wt(1440), city: s.player.city, items };
   return s.hw;
 }
 export function buyHw(id) {

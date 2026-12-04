@@ -1756,3 +1756,9 @@ body.kb-open #homebar { display: none; }
 .ach-dark .stat { background: #06120c; border: 1px solid #0f2a1e; color: #9fe8c6; }
 .ach-dark .stat small { color: #2ef2a0; }
 .ach-dark .btn { background: #2ef2a0; color: #03140c; }
+
+/* an app downloading on the home screen: greyed icon, a ring that fills, «Загрузка…» */
+.ic.dling .ico > svg { filter: grayscale(1); opacity: .5; }
+.ic.dling > span:last-child { color: rgba(255,255,255,.75); }
+.ic.dling .dlr { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.42); border-radius: inherit; }
+.ic.dling .dlr i { width: 54%; aspect-ratio: 1; border-radius: 50%; background: conic-gradient(rgba(255,255,255,.95) calc(var(--p) * 1%), rgba(255,255,255,.22) 0); -webkit-mask: radial-gradient(circle, transparent 54%, #000 56%); mask: radial-gradient(circle, transparent 54%, #000 56%); box-shadow: 0 0 0 2px rgba(0,0,0,.25); transition: background .9s linear; }

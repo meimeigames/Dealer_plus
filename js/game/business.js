@@ -12,6 +12,7 @@ import { fmt, nicePrice } from '../core/money.js';
 import { npcName } from './npc.js';
 import { feedFor, isBelowMarket } from './market.js';
 import { DEFECTS } from '../data/catalog.js';
+import { wt } from '../core/wait.js';
 
 export const PROPS = [
   { id: 'kiosk', n: ['Киоск', 'Кіоск', 'Kiosk'], price: 9000, rent: 14, slots: 6, traffic: 3, kind: 'shop', icon: '🏪' },
@@ -133,7 +134,7 @@ export function candidates() {
       const wage = ROLES[role].wage * countryOf(s.player.city).wage * (0.7 + skill * 0.22) * (trait === 'star' ? 1.4 : 1);
       s.biz.cand.push({ id: uid('st'), name: npcName(rng, s.player.city).name, role, skill, trait, wage, hue: rng.int(0, 359) });
     }
-    s.biz.candAt = s.t + 720;
+    s.biz.candAt = s.t + wt(720);
   }
   return s.biz.cand;
 }
