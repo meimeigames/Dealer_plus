@@ -56,7 +56,7 @@ export async function sellFlow(itemId) {
   ];
   if (lux) opts.push({ v: 'lux', label: `ReaLux · −20%`, sub: s.level < 4 ? T('с 4 уровня', 'з 4 рівня', 'level 4+') : T('коллекционеры платят больше', 'колекціонери платять більше', 'collectors pay more'), dis: s.level < 4 });
   opts.push({ v: 'auction', label: T('Аукцион · −8%', 'Аукціон · −8%', 'Auction · −8%'), sub: s.level < 3 ? T('с 3 уровня', 'з 3 рівня', 'level 3+') : T('ставки 4 минуты', 'ставки 4 хвилини', 'bids for 4 minutes'), dis: s.level < 3 });
-  opts.push({ v: 'pawn', label: T(`Ломбард сразу: ${fmt(val * 0.48)}`, `Ломбард одразу: ${fmt(val * 0.48)}`, `Pawn now: ${fmt(val * 0.48)}`), sub: T('мгновенно, но дёшево', 'миттєво, але дешево', 'instant but cheap'), cls: 'dark' });
+  // the pawn shop buys only in person now (Map → Pawn shop)
   const p = await choose(T('Где продать?', 'Де продати?', 'Where to sell?'), opts.map((o) => ({ ...o, cls: o.cls || 'dark' })), `${esc(itemTitle(it))} · ${T('оценка', 'оцінка', 'estimate')} ≈ ${fmt(val)}`);
   if (!p) return false;
   if (p === 'pawn') {
