@@ -37,7 +37,9 @@ export function fmt(usd, o = {}) {
   let v = usd * rate(code);
   const abs = Math.abs(v);
   let num;
-  if (o.short && abs >= 1e6) num = fmtNum(v / 1e6, abs >= 1e8 ? 0 : 1) + (lang() === 'en' ? 'M' : lang() === 'uk' ? ' млн' : ' млн');
+  if (o.short && abs >= 1e12) num = fmtNum(v / 1e12, abs >= 1e14 ? 0 : 1) + (lang() === 'en' ? 'T' : lang() === 'uk' ? ' трлн' : ' трлн');
+  else if (o.short && abs >= 1e9) num = fmtNum(v / 1e9, abs >= 1e11 ? 0 : 1) + (lang() === 'en' ? 'B' : lang() === 'uk' ? ' млрд' : ' млрд');
+  else if (o.short && abs >= 1e6) num = fmtNum(v / 1e6, abs >= 1e8 ? 0 : 1) + (lang() === 'en' ? 'M' : lang() === 'uk' ? ' млн' : ' млн');
   else if (o.short && abs >= 1e4) num = fmtNum(v / 1e3, 0) + (lang() === 'en' ? 'K' : ' тис'.replace('тис', lang() === 'uk' ? 'тис' : 'тыс'));
   else num = fmtNum(v, abs < 10 && abs > 0 && c.rate < 5 ? 2 : 0);
   let sign = '';

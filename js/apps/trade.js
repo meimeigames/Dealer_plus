@@ -21,6 +21,7 @@ import { sfx } from '../ui/sfx.js';
 import { itemSVG } from '../ui/art.js';
 import { wt } from '../core/wait.js';
 import { isAt } from '../game/city.js';
+import { eliteLots, eliteById, eliteBid, minBid, ownedAssets, sellAsset } from '../game/elite.js';
 
 // ---------------------------------------------------------------- AUCTIONS
 function lotCard(lot) {
@@ -34,10 +35,16 @@ function holdCard() {
   const fee = shipFee(shipKm('auc_' + G.s.player.city)) * 1.6;
   return `<div class="card hl"><b>📦 ${T('Ждут выдачи в Аукционном доме', 'Чекають видачі в Аукціонному домі', 'Waiting at the Auction house')}</b>${hs.map((h) => `<div class="row between mt"><span>${esc(h.title)}${h.items.length > 1 ? ` · ${h.items.length} ${T('шт', 'шт', 'pcs')}` : ''}</span>${isAt('auc') ? `<button class="btn xs" data-a="aucget" data-v="${h.id}">${T('Забрать', 'Забрати', 'Collect')}</button>` : `<button class="btn xs dark" data-a="aucship" data-v="${h.id}">🚚 ${fmt(fee)} · 20 ${T('мин', 'хв', 'min')}</button>`}</div>`).join('')}<div class="small m mt">${isAt('auc') ? T('Вы на месте — забирайте.', 'Ви на місці — забирайте.', 'You are here — collect.') : T('Заберите сами (Карта → Аукционный дом) или закажите доставку — она самая долгая.', 'Заберіть самі (Мапа → Аукціонний дім) або замовте доставку — вона найдовша.', 'Collect in person (Map → Auction house) or order the slowest delivery.')}</div></div>`;
 }
+// 💎 elite auctions: assets for the very rich ($5 million … $1 trillion), only here
+function eliteView() {
+  const lots = eliteLots(), own = ownedAssets();
+  const lotCard = (l) => { const x = eliteById(l.id); const lead = l.bidder === 'me'; return `<div class="card el-lot${lead ? ' lead' : ''}"><div class="row"><div class="el-ic">${x.ic}</div><div class="grow"><b>${esc(L(x.n))}</b><div class="small m">${T('оценка', 'оцінка', 'estimate')} ~${fmt(x.usd, { short: true })}</div></div></div><div class="row between mt"><div><small class="m">${lead ? T('ваша ставка', 'ваша ставка', 'your bid') : T('ставка', 'ставка', 'bid')}</small><div class="el-bid">${fmt(l.bid, { short: true })}</div></div>${l.done ? `<span class="tag">${l.bidder === 'me' ? '✓ ' + T('ваш', 'ваш', 'yours') : T('продано', 'продано', 'sold')}</span>` : `<div class="center"><small class="m"><span data-cd="${l.end}"></span></small><button class="btn sm mt" data-a="ebid" data-v="${l.lot}">${T('Ставка', 'Ставка', 'Bid')} ${fmt(minBid(l), { short: true })}</button></div>`}</div></div>`; };
+  return `<div class="el-head"><h3>💎 ${T('Элитные торги', 'Елітні торги', 'Elite auctions')}</h3><p class="small m">${T('Яхты, самолёты, шедевры, бриллианты, клубы, месторождения — от 5 млн до 1 трлн $. Ставить можно, только если деньги на счёте; три лота, новые каждые ~20 минут.', 'Яхти, літаки, шедеври, діаманти, клуби, родовища — від 5 млн до 1 трлн $. Ставити можна, лише якщо гроші на рахунку; три лоти, нові кожні ~20 хвилин.', 'Yachts, jets, masterpieces, diamonds, clubs, oil fields — from $5 million to $1 trillion. Bid only with the money on your account; three lots, new ones every ~20 minutes.')}</p></div>${lots.map(lotCard).join('')}${own.length ? `<h3 class="sub">${T('Ваши активы', 'Ваші активи', 'Your assets')}</h3>${own.map((o, i) => { const x = eliteById(o.id); return `<div class="card row"><div class="el-ic sm">${x.ic}</div><div class="grow"><b>${esc(L(x.n))}</b><div class="small m">${T('куплено за', 'куплено за', 'bought for')} ${fmt(o.paid, { short: true })}</div></div><button class="btn xs dark" data-a="esell" data-v="${i}">${T('На торги', 'На торги', 'Sell')}</button></div>`; }).join('')}` : ''}`;
+}
 function aucMain() {
   const A = auctions();
   const lots = A.lots.filter((l) => !l.done || l.mine);
-  return holdCard() + `<button class="dr-tab" data-a="audrawer">📋<small>${drCount()}</small></button><p class="p">${T('Торги идут в реальном времени. Ставка в последние секунды продлевает аукцион. «Контейнеры» — кот в мешке: внутри может быть хлам или сокровище.', 'Торги йдуть у реальному часі. Ставка в останні секунди подовжує аукціон.', 'Live bidding. Last‑second bids extend the timer. Storage units are a gamble.')}</p><div class="tiles">${lots.map(lotCard).join('')}</div>`;
+  return holdCard() + `<button class="btn block mb el-entry" data-a="go" data-v="elite">💎 ${T('Элитные торги: от 5 млн до 1 трлн $', 'Елітні торги: від 5 млн до 1 трлн $', 'Elite auctions: $5 million to $1 trillion')}</button>` + `<button class="dr-tab" data-a="audrawer">📋<small>${drCount()}</small></button><p class="p">${T('Торги идут в реальном времени. Ставка в последние секунды продлевает аукцион. «Контейнеры» — кот в мешке: внутри может быть хлам или сокровище.', 'Торги йдуть у реальному часі. Ставка в останні секунди подовжує аукціон.', 'Live bidding. Last‑second bids extend the timer. Storage units are a gamble.')}</p><div class="tiles">${lots.map(lotCard).join('')}</div>`;
 }
 function lotView(p) {
   const A = auctions();
@@ -85,10 +92,12 @@ const drCount = () => myLots().length + myOwn().length;
 export const auctionApp = {
   id: 'auction', glyph: 'gavel', lvl: 3,
   name: () => regName('auction'), colors: () => regColors('auction'),
-  views: { main: aucMain, lot: lotView },
+  views: { main: aucMain, lot: lotView, elite: eliteView },
   live: true,
   right: () => `<button class="pill dr-open" data-a="audrawer">☰ ${T('Мои лоты', 'Мої лоти', 'My lots')}${drCount() ? ` · ${drCount()}` : ''}</button>`,
   actions: {
+    ebid: (id) => { const r = eliteBid(id); if (!r.ok) return toast(r.msg || '—', 'r'); sfx('tap'); toast(T('Ставка принята', 'Ставку прийнято', 'Bid placed'), 'g'); rerender(); },
+    esell: async (i) => { const o = ownedAssets()[+i]; if (!o) return; const x = eliteById(o.id); if (!(await confirmBox(T('Выставить на элитные торги?', 'Виставити на елітні торги?', 'Put it up for auction?'), T(`${x.ic} ${L(x.n)} — уйдёт за 85–110 % оценки через 10–20 минут, дом берёт 5 %.`, `${x.ic} ${L(x.n)} — піде за 85–110 % оцінки за 10–20 хвилин, дім бере 5 %.`, `${x.ic} ${L(x.n)} — sells for 85–110 % of the estimate in 10–20 minutes, the house takes 5 %.`), T('Выставить', 'Виставити', 'Sell')))) return; sellAsset(+i); sfx('ok'); rerender(); },
     aucget: (id) => { const r = collectHold(id); if (!r.ok) return toast(r.msg || '—', 'r'); sfx('win'); toast(T('Забрали — лот на складе', 'Забрали — лот на складі', 'Collected — it is in storage'), 'g'); rerender(); },
     aucship: async (id) => { const fee = shipFee(shipKm('auc_' + G.s.player.city)) * 1.6; if (!(await confirmBox(T('Доставка с аукциона', 'Доставка з аукціону', 'Auction delivery'), T(`${fmt(fee)}, привезут через 20 минут.`, `${fmt(fee)}, привезуть за 20 хвилин.`, `${fmt(fee)}, arrives in 20 minutes.`), T('Заказать', 'Замовити', 'Order')))) return; const r = shipHold(id, fee); if (!r.ok) return toast(r.msg || '—', 'r'); sfx('ok'); toast(T('Курьер приедет через 20 минут', 'Курʼєр приїде за 20 хвилин', 'The courier comes in 20 minutes'), 'g'); rerender(); },
     audrawer: () => openDrawer(),

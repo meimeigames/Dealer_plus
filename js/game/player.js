@@ -183,6 +183,7 @@ export function netWorth() {
   for (const l of s.bank.loans) w -= l.left;
   for (const [tk, q] of Object.entries(s.stocks.hold)) w += q * (s.stocks.px[tk] || 0);
   for (const n of s.numbers.owned) w += (n.value || 0) * 0.8;
+  for (const o of s.elite?.owned || []) w += (o.value || 0) * 0.9; // yachts, jets, clubs… (game/elite.js)
   w -= s.tax.debt;
   return w;
 }

@@ -1786,3 +1786,12 @@ body.kb-open #homebar { display: none; }
 
 .exam-rules { padding-left: 4px; list-style: none; display: grid; gap: 8px; font-size: 14px; line-height: 1.35; }
 .exam-rules li { background: rgba(255,255,255,.04); border-radius: 10px; padding: 8px 10px; }
+
+/* elite auctions */
+.el-entry { background: linear-gradient(135deg, #2a1f05, #5a4210); color: #ffd98a; border: 1px solid #a88430; }
+.el-head h3 { color: #ffd98a; }
+.el-lot { border: 1px solid rgba(255, 211, 77, .25); background: linear-gradient(160deg, rgba(255,211,77,.07), transparent 60%); }
+.el-lot.lead { border-color: #2ef2a0; }
+.el-ic { font-size: 34px; width: 52px; height: 52px; display: grid; place-items: center; border-radius: 14px; background: rgba(255,211,77,.12); flex: none; margin-right: 10px; }
+.el-ic.sm { font-size: 24px; width: 40px; height: 40px; }
+.el-bid { font-size: 20px; font-weight: 800; color: #ffd98a; }
