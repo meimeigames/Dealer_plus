@@ -16,7 +16,7 @@ import { img, empty, bar, tags, row, kv, stars } from '../ui/comp.js';
 import { itemTitle, itemSub, itemValue, makeItem, isVehicle, sizeUnits } from '../game/items.js';
 import { HOUSING, houseDef, capacity, used, xpNeed, repScore, getItem, spend, addItem, canStore, stat, addXP, luggageCap, garage, vehiclesOwned, netWorth } from '../game/player.js';
 import { FOOD, foodPrice, eat, rentFor, housePrice, rentHouse, buyHouse, leaveHouse, afterSleep, awayFromHome, hotelPrice, isSick } from '../game/life.js';
-import { factsOf, dealOf, needsChat, confirmed, reqBlock, salePrice, marketDelta } from '../game/housing.js';
+import { factsOf, dealOf, needsChat, confirmed, reqBlock, salePrice, marketDelta, agentListings, agentOn, agentFee, hireAgent } from '../game/housing.js';
 import { personOf, chatList, hiddenListing, questions, qLabel, Q_ICON, ask, goView, viewCost, payPrepay, report, refusedBy, chatBadge, tierHint, nextAskIn } from '../game/realty_chat.js';
 import { listings, findListing, priceFor, perDayOf, moveInCost, rentListing, moveOut, prepay, setPeriod, renting, PERIODS, TIERS, KINDS, tierName, kindName, titleOf, sleepOf, homeName, photoUrl, homes, myHome, homeValue, marketRent, buyListing, liveIn, rentOut, stopRent, renoQuote, renovate, sellHome } from '../game/housing.js';
 import { PROPS, propPrice, propRent, acquireProp, releaseProp } from '../game/business.js';
@@ -32,6 +32,7 @@ import { PK, PDOCS, ARGS, argLabel, offers, findOffer, canHere, negOf, argue, re
 import { wt } from '../core/wait.js';
 import { dumpCard, digDumpster } from './work.js';
 import { cityState, places, placeById, placeName, trips, goTo, atHome, isAt, outingsLeft, OUT_PER_DAY, MODES as TMODES, busPass, passPrice, buyPass, meetOf, meetDone } from '../game/city.js';
+import { cardLock, freezeCard, unblockQuiz, unblockWait, unblockResult, taxAudit, auditQuiz, auditResult } from '../game/bankdesk.js';
 
 // ---------------------------------------------------------------- PROFILE
 function profMain() {
@@ -109,7 +110,7 @@ function curCard() {
       <div class="btns"><button class="btn xs" data-a="hpay">${T('Продлить', 'Продовжити', 'Renew')} · ${fmt(H.price)}</button><button class="btn xs dark" data-a="hperiod">${L(PERIODS[H.period].n)}</button><button class="btn xs dark" data-a="hauto">${H.auto ? '✅' : '⬜'} ${T('авто', 'авто', 'auto')}</button></div>`;
   return h + `<button class="btn xs dark mt" data-a="leave">${H.own ? T('Переехать отсюда', 'Переїхати звідси', 'Move out') : T('Съехать', 'Зʼїхати', 'Move out')}</button></div></div>`;
 }
-const typeChips = (kind) => `<div class="chips wrap">${[['', T('Все', 'Усі', 'All')], ...Object.keys(KINDS).filter((k) => kind === 'rent' || KINDS[k].m2Sale).map((k) => [k, kindName(k)])].map(([k, n]) => `<button class="chip${R.type === k ? ' on' : ''}" data-a="htype" data-v="${k}">${esc(n)}</button>`).join('')}</div>`;
+const typeChips = (kind) => `<div class="chips wrap">${[['', T('Все', 'Усі', 'All')], ...Object.keys(KINDS).filter((k) => !KINDS[k].agent && kind === 'rent' || KINDS[k].m2Sale).map((k) => [k, kindName(k)])].map(([k, n]) => `<button class="chip${R.type === k ? ' on' : ''}" data-a="htype" data-v="${k}">${esc(n)}</button>`).join('')}</div>`;
 const stBadge = (id) => { const b = chatBadge(id); return b ? `<span class="re-st ${b[2]}">${b[0]} ${esc(b[1])}</span>` : ''; };
 const hhmm = (t) => `${String(Math.floor((t % 1440) / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
 const deltaTag = (x) => { const d = Math.round(marketDelta(x) * 100); return Math.abs(d) < 4 ? `<span class="tag">${T('по рынку', 'за ринком', 'market price')}</span>` : `<span class="tag ${d < 0 ? 'g' : 'o'}">${d > 0 ? '+' : '−'}${Math.abs(d)}% ${T('к рынку', 'до ринку', 'vs market')}</span>`; };
@@ -147,13 +148,20 @@ function homeCard(h) {
 }
 function realtyMain() {
   const s = G.s;
-  const tabs = `<div class="chips wrap re-tabs">${[['rent', T('Снять', 'Зняти', 'Rent')], ['buy', T('Купить', 'Купити', 'Buy')], ['chats', `💬 ${T('Переписка', 'Листування', 'Chats')}${chatList().length ? ` (${chatList().length})` : ''}`], ['homes', `${T('Мои дома', 'Мої будинки', 'My homes')} (${homes().length})`], ['park', `🅿️ ${T('Парковка', 'Паркування', 'Parking')}`], ['biz', T('Коммерция', 'Комерція', 'Commercial')], ['mine', `${T('Моя коммерция', 'Моя комерція', 'My commercial')} (${s.props.length})`]].map(([k, n]) => `<button class="chip${R.tab === k ? ' on' : ''}" data-a="rt" data-v="${k}">${n}</button>`).join('')}</div>`;
+  const tabs = `<div class="chips wrap re-tabs">${[['rent', T('Снять', 'Зняти', 'Rent')], ['buy', T('Купить', 'Купити', 'Buy')], ['agent', `🤝 ${T('Агент', 'Агент', 'Agent')}`], ['chats', `💬 ${T('Переписка', 'Листування', 'Chats')}${chatList().length ? ` (${chatList().length})` : ''}`], ['homes', `${T('Мои дома', 'Мої будинки', 'My homes')} (${homes().length})`], ['park', `🅿️ ${T('Парковка', 'Паркування', 'Parking')}`], ['biz', T('Коммерция', 'Комерція', 'Commercial')], ['mine', `${T('Моя коммерция', 'Моя комерція', 'My commercial')} (${s.props.length})`]].map(([k, n]) => `<button class="chip${R.tab === k ? ' on' : ''}" data-a="rt" data-v="${k}">${n}</button>`).join('')}</div>`;
   if (R.tab === 'rent' || R.tab === 'buy') {
     const kind = R.tab === 'rent' ? 'rent' : 'sale';
     let ls = listings(s.player.city, kind).filter((x) => (!R.type || x.type === R.type) && !hiddenListing(x.id));
     ls = kind === 'rent' ? ls.sort((a, b) => a.perDay - b.perDay) : ls.sort((a, b) => a.price - b.price);
     const intro = kind === 'rent' ? T('Платите вперёд за сутки, неделю или месяц. Месяц дешевле в пересчёте на день, но нужен залог, а агентство берёт половину месяца.', 'Платите наперед за добу, тиждень або місяць. Місяць дешевший у перерахунку на день, але потрібна застава, а агентство бере половину місяця.', 'Pay up front for a day, week or month. A month is cheaper per day but needs a deposit; agencies take half a month.') : T('Купленное жильё можно занять самому, сдавать жильцам, отремонтировать (дороже продать и сдать) или перепродать. Объявления обновляются каждую неделю.', 'Куплене житло можна зайняти самому, здавати мешканцям, відремонтувати (дорожче продати й здати) або перепродати. Оголошення оновлюються щотижня.', 'A home you buy can be lived in, rented out, renovated (worth and rents more) or resold. Listings refresh weekly.');
     return tabs + (kind === 'rent' ? curCard() : '') + `<p class="p">${intro}</p>` + typeChips(kind) + `<div class="re-grid">${ls.map(listCard).join('')}</div>`;
+  }
+  if (R.tab === 'agent') {
+    if (!agentOn()) return tabs + `<div class="card"><h3>🤝 ${T('Риелтор', 'Ріелтор', 'Realtor')}</h3><p class="p">${T(`Агент ищет жильё, которого нет в объявлениях: лучше ремонт, на 5–15 % дешевле рынка, без мошенников — и эксклюзивы: особняки, пентхаусы на небоскрёбах, поместья, замки, частные острова. Неделя работы — ${fmt(agentFee())}. Нанять можно в агентстве (Карта → Агентство недвижимости).`, `Агент шукає житло, якого немає в оголошеннях: кращий ремонт, на 5–15 % дешевше ринку, без шахраїв — і ексклюзиви: особняки, пентхауси на хмарочосах, маєтки, замки, приватні острови. Тиждень роботи — ${fmt(agentFee())}. Найняти можна в агенції (Мапа → Агенція нерухомості).`, `The agent finds homes that never hit the listings: better repairs, 5–15 % below market, no scammers — plus exclusives: mansions, skyscraper penthouses, estates, castles, private islands. A week costs ${fmt(agentFee())}. Hire one at the agency (Map → Realty agency).`)}</p>${isAt('realty') ? `<button class="btn block" data-a="hireagent">🤝 ${T('Нанять агента', 'Найняти агента', 'Hire the agent')} · ${fmt(agentFee())}</button>` : `<button class="btn block dark" data-a="open" data-v="map">🗺 ${T('На карту', 'На мапу', 'To the map')}</button>`}</div>`;
+    const kind = R.akind || 'sale';
+    let ls = agentListings(s.player.city, kind);
+    ls = kind === 'rent' ? ls.sort((a, b) => a.perDay - b.perDay) : ls.sort((a, b) => a.price - b.price);
+    return tabs + `<div class="card small">🤝 ${T('Агент работает ещё', 'Агент працює ще', 'The agent works for')} <span data-cd="${s.agentUntil}" data-fmt="long"></span> · ${ls.length} ${T('вариантов', 'варіантів', 'homes')}</div><div class="seg mb"><button class="${kind === 'sale' ? 'on' : ''}" data-a="akind" data-v="sale">${T('Купить', 'Купити', 'Buy')}</button><button class="${kind === 'rent' ? 'on' : ''}" data-a="akind" data-v="rent">${T('Снять', 'Зняти', 'Rent')}</button></div><div class="re-grid">${ls.map(listCard).join('')}</div>`;
   }
   if (R.tab === 'chats') {
     const cs = chatList().map((c) => [c, findListing(c.id)]).filter(([, x]) => x);
@@ -331,6 +339,8 @@ export const realtyApp = {
   views: { main: realtyMain, flat: flatView, home: homeView, chat: chatView, pneg: negView, pmap: mapView },
   actions: {
     pkneg: (id) => go('pneg', { id }),
+    akind: (v) => { R.akind = v; rerender(); },
+    hireagent: async () => { if (!isAt('realty')) return toast(T('Нанять агента можно в агентстве (Карта → Агентство недвижимости)', 'Найняти агента можна в агенції (Мапа → Агенція нерухомості)', 'Hire the agent at the agency (Map → Realty agency)'), 'r'); const r = hireAgent(); if (!r.ok) return toast(r.msg, 'r'); sfx('win'); toast(T('Агент нанят на неделю', 'Агента найнято на тиждень', 'Agent hired for a week'), 'g'); R.tab = 'agent'; rerender(); },
     pklook: (kind) => { const m = lookAt(kind); P.sel = null; sfx('tap'); toast(m.rent + m.sale ? T(`Нашлись места: в аренду ${m.rent}${m.sale ? `, продаётся ${m.sale}` : ''}`, `Знайшлися місця: в оренду ${m.rent}${m.sale ? `, продається ${m.sale}` : ''}`, `Found bays: ${m.rent} to let${m.sale ? `, ${m.sale} for sale` : ''}`) : T('Свободных мест нет', 'Вільних місць немає', 'No free bays'), m.rent + m.sale ? 'g' : 'r'); if (UI.view === 'pmap') rerender(); else go('pmap', { kind }); },
     pkmap: (kind) => { P.sel = null; go('pmap', { kind }); },
     pkbay: (id) => { P.sel = P.sel === id ? null : id; sfx('tap'); rerender(); },
@@ -544,12 +554,12 @@ function placePanel() {
   else if (id === 'dump') h += dumpCard();
   else if (id === 'pawn') h += pawnMain();
   else if (id === 'mall') h += mallPanel();
-  else if (id === 'auc') h += `<p class="p">${T('Здесь торги, а выигранные лоты забирают на месте — или ждите долгую доставку.', 'Тут торги, а виграні лоти забирають на місці — або чекайте довгу доставку.', 'Auctions are held here; you collect won lots on the spot — or wait for a long delivery.')}</p>${openBtn('auction', '🔨 ' + T('Открыть аукцион', 'Відкрити аукціон', 'Open auctions'))}`;
+  else if (id === 'auc') h += aucHoldPanel() + `<p class="p">${T('Здесь торги, а выигранные лоты забирают на месте — или ждите долгую доставку.', 'Тут торги, а виграні лоти забирають на місці — або чекайте довгу доставку.', 'Auctions are held here; you collect won lots on the spot — or wait for a long delivery.')}</p>${openBtn('auction', '🔨 ' + T('Открыть аукцион', 'Відкрити аукціон', 'Open auctions'))}`;
   else if (id === 'work') h += `<p class="p">${T('Собеседования проходят здесь. Откликаться можно из приложения.', 'Співбесіди проходять тут. Відгукуватися можна із застосунку.', 'Interviews happen here. You can apply from the app.')}</p>${openBtn('jobs', '💼 ' + T('Вакансии и собеседования', 'Вакансії та співбесіди', 'Jobs and interviews'))}`;
   else if (id === 'gov') h += `<p class="p">${T('Справки, лицензии, разрешения и права оформляют здесь.', 'Довідки, ліцензії, дозволи й права оформлюють тут.', 'Certificates, licences, permits and driving licences are issued here.')}</p>${openBtn('gov', '🏛 ' + T('Госуслуги', 'Держпослуги', 'Gov services'))}${openBtn('jobs', '📄 ' + T('Документы (права, медкнижка…)', 'Документи (права, медкнижка…)', 'Papers (licence, health cert…)'))}`;
-  else if (id === 'bank') h += `<p class="p">${T('Отделение банка: вопросы налоговой и разблокировка карт — только лично.', 'Відділення банку: питання податкової й розблокування карток — тільки особисто.', 'A bank branch: tax questions and card unblocking are done in person.')}</p>${openBtn('bank', '🏦 ' + T('Банк', 'Банк', 'Bank'))}`;
+  else if (id === 'bank') h += bankDesk() + `<p class="p">${T('Отделение банка: вопросы налоговой и разблокировка карт — только лично.', 'Відділення банку: питання податкової й розблокування карток — тільки особисто.', 'A bank branch: tax questions and card unblocking are done in person.')}</p>${openBtn('bank', '🏦 ' + T('Банк', 'Банк', 'Bank'))}`;
   else if (id === 'station') h += `<p class="p">${T('Билеты можно купить в приложении, но уезжают отсюда.', 'Квитки можна купити в застосунку, але їдуть звідси.', 'Tickets can be bought in the app, but you leave from here.')}</p>${openBtn('travel', '🚉 ' + T('Поездки', 'Поїздки', 'Trips'))}`;
-  else if (id === 'realty') h += `<p class="p">${T('Агент подберёт жильё лучше и выгоднее, чем в объявлениях.', 'Агент підбере житло краще й вигідніше, ніж в оголошеннях.', 'An agent finds better, cheaper places than the listings.')}</p>${openBtn('realty', '🏢 ' + T('Недвижимость', 'Нерухомість', 'Real estate'))}`;
+  else if (id === 'realty') h += (agentOn() ? `<div class="card small">🤝 ${T('Агент уже работает на вас', 'Агент уже працює на вас', 'The agent already works for you')}</div>` : `<button class="btn block mb" data-a="hireagent2">🤝 ${T('Нанять агента на неделю', 'Найняти агента на тиждень', 'Hire an agent for a week')} · ${fmt(agentFee())}</button>`) + `<p class="p">${T('Агент подберёт жильё лучше и выгоднее, чем в объявлениях.', 'Агент підбере житло краще й вигідніше, ніж в оголошеннях.', 'An agent finds better, cheaper places than the listings.')}</p>${openBtn('realty', '🏢 ' + T('Недвижимость', 'Нерухомість', 'Real estate'))}`;
   return `<div class="placepanel">${h}${foot}</div>`;
 }
 // ТЦ: sections
@@ -565,6 +575,20 @@ function mallPanel() {
   else if (sec === 'fix') h += `<p class="p">${T('Мастер починит вещь за деньги и время — отдайте её здесь. Дома чинить можно самому, если есть инструменты и запчасти.', 'Майстер полагодить річ за гроші й час — віддайте її тут. Удома лагодити можна самому, якщо є інструменти й запчастини.', 'A technician fixes things for money and time — hand them over here. At home you can repair yourself if you have tools and parts.')}</p><button class="btn block" data-a="open" data-v="repair">🔧 ${T('Отдать мастеру', 'Віддати майстру', 'Hand to the technician')}</button>`;
   else h += `<p class="small m">${T('Выберите отдел.', 'Оберіть відділ.', 'Pick a section.')}</p>`;
   return h;
+}
+// the bank branch: a blocked card, the tax interview, freezing
+function bankDesk() {
+  const lk = cardLock(), au = taxAudit();
+  let h = '';
+  if (lk?.kind === 'blocked') h += `<div class="card warn"><b>⛔ ${T('Карта заблокирована', 'Картку заблоковано', 'Card blocked')}</b><div class="small m">${T('Ответьте на вопросы безопасности — и карта снова работает.', 'Дайте відповідь на питання безпеки — і картка знову працює.', 'Answer the security questions and the card works again.')}</div><button class="btn block mt" data-a="unblock">🔓 ${T('Разблокировать', 'Розблокувати', 'Unblock')}</button></div>`;
+  else if (lk?.kind === 'frozen') h += `<div class="card">❄️ ${T('Карта заморожена вами', 'Картку заморожено вами', 'You froze the card')}<button class="btn block mt" data-a="unfreeze">🔥 ${T('Разморозить', 'Розморозити', 'Unfreeze')}</button></div>`;
+  if (au) h += `<div class="card warn"><b>🧾 ${T('Налоговая ждёт объяснений', 'Податкова чекає пояснень', 'The tax office wants an explanation')}</b><div class="small m">${T('Поступления', 'Надходження', 'Income')}: ${fmt(au.income)} · ${T('осталось', 'лишилось', 'left')} <span data-cd="${au.due}" data-fmt="long"></span></div><button class="btn block mt" data-a="audit">🗣 ${T('Пройти беседу', 'Пройти бесіду', 'Have the interview')}</button></div>`;
+  return h;
+}
+// lots won at the auction: collect them here
+function aucHoldPanel() {
+  const hs = G.s.aucHold || []; if (!hs.length) return '';
+  return `<div class="card hl"><b>📦 ${T('Ваши выигранные лоты', 'Ваші виграні лоти', 'Your won lots')}</b>${hs.map((h) => `<div class="row between mt"><span>${esc(h.title)}</span><button class="btn xs" data-a="aucget" data-v="${h.id}">${T('Забрать', 'Забрати', 'Collect')}</button></div>`).join('')}</div>`;
 }
 // a buyer waiting at a dot on the map
 function meetPanel(m) {
@@ -609,6 +633,32 @@ export const mapApp = {
     malleat: (id) => { if (!isAt('mall')) return; const f0 = FOOD.find((f) => f.id === id); const r = eat(f0); if (r.ok) { sfx('ok'); toast(r.meds ? T('Полегчало', 'Полегшало', 'Feeling better') : T('Вкусно!', 'Смачно!', 'Yum!'), 'g'); } else toast(r.msg, 'r'); refreshAll(); },
     meetgo: async (id) => { const m = meetOf(id); if (!m || m.done || !isAt(id)) return; if (m.tg) { const tg = await import('./telega.js'); await tg.tgApp.actions.tgmeetNow(m.tg); } else { const mk = await import('./market.js'); await mk.default.actions.meetNow(m.chat); } meetDone(id); rerender(); },
     dig: () => digDumpster(),
+    hireagent2: () => { const r = hireAgent(); if (!r.ok) return toast(r.msg, 'r'); sfx('win'); toast(T('Агент нанят — смотрите «Недвижимость → Агент»', 'Агента найнято — дивіться «Нерухомість → Агент»', 'Agent hired — see Real estate → Agent'), 'g'); rerender(); },
+    unfreeze: () => { freezeCard(false); toast(T('Карта разморожена', 'Картку розморожено', 'Card unfrozen'), 'g'); rerender(); },
+    unblock: async () => {
+      if (!isAt('bank')) return;
+      const w = unblockWait(); if (w) return toast(T(`Повторная попытка через ${w} с`, `Повторна спроба за ${w} с`, `Try again in ${w} s`), 'r');
+      for (const q of unblockQuiz()) {
+        const v = await choose(`🔐 ${T('Вопрос безопасности', 'Питання безпеки', 'Security question')}`, q.opts, q.q);
+        if (!v) return;
+        if (v !== q.a) { unblockResult(false); sfx('err'); toast(T('Неверно. Попробуйте ещё раз через 10 секунд', 'Невірно. Спробуйте ще раз за 10 секунд', 'Wrong. Try again in 10 seconds'), 'r'); rerender(); return; }
+      }
+      unblockResult(true); sfx('win'); toast(T('Карта разблокирована', 'Картку розблоковано', 'Card unblocked'), 'g'); rerender();
+    },
+    audit: async () => {
+      if (!isAt('bank') || !taxAudit()) return;
+      const ans = [];
+      for (const q of auditQuiz()) {
+        const v = await choose(`🧾 ${T('Налоговый инспектор', 'Податковий інспектор', 'Tax inspector')}`, q.opts.map((o) => ({ v: o.v, label: o.label })), q.q);
+        if (!v) return;
+        ans.push(!!q.opts.find((o) => o.v === v)?.honest);
+      }
+      const r = auditResult(ans);
+      sfx(r.kind === 'clean' || r.kind === 'ok' ? 'win' : 'lose');
+      await choose(`🧾 ${T('Итог беседы', 'Підсумок бесіди', 'Outcome')}`, [{ v: 'ok', label: 'OK' }], r.text);
+      rerender();
+    },
+    aucget: async (id) => { const S = await import('../game/sources.js'); const r = S.collectHold(id); if (!r.ok) return toast(r.msg || '—', 'r'); sfx('win'); toast(T('Забрали — лот на складе', 'Забрали — лот на складі', 'Collected — it is in storage'), 'g'); rerender(); },
     pt: (...a) => pawnApp.actions.pt(...a),
     pbuy2: (...a) => pawnApp.actions.pbuy2(...a),
     psell: (...a) => pawnApp.actions.psell(...a),

@@ -47,6 +47,7 @@ export function canAfford(usd) { return G.s.money + 1e-6 >= usd; }
 export function spend(usd, kind = 'other', note = '') {
   const s = G.s;
   if (usd <= 0) return true;
+  if (s.bank?.lock) { emit('cardLocked', s.bank.lock.kind); return false; } // frozen in the app or blocked after a theft
   if (!canAfford(usd)) return false;
   s.money -= usd;
   pushHist(-usd, kind, note);

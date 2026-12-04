@@ -43,6 +43,12 @@ export const KINDS = {
   house: { def: 'house', n: ['Дом с участком', 'Будинок з ділянкою', 'House with a plot'], area: [80, 220], m2Day: 0.6, m2Sale: 850, tiers: TIER_ORDER, pool: 'house', rent: ['month'] },
   penthouse: { def: 'penthouse', n: ['Пентхаус', 'Пентхаус', 'Penthouse'], area: [140, 280], m2Day: 1.6, m2Sale: 2400, tiers: ['euro', 'lux'], pool: 'pent', rent: ['month'] },
   villa: { def: 'villa', n: ['Вилла', 'Вілла', 'Villa'], area: [280, 600], m2Day: 1.3, m2Sale: 2000, tiers: ['euro', 'lux'], pool: 'villa', rent: ['month'] },
+  // the agent's exclusives: homes that never reach the public listings, up to fabulous sums
+  mansion: { def: 'villa', n: ['Особняк', 'Особняк', 'Mansion'], area: [600, 1400], m2Day: 1.6, m2Sale: 4200, tiers: ['lux'], pool: 'villa', rent: ['month'], agent: true },
+  skyloft: { def: 'penthouse', n: ['Пентхаус на крыше небоскрёба', 'Пентхаус на даху хмарочоса', 'Skyscraper penthouse'], area: [400, 900], m2Day: 2.4, m2Sale: 9000, tiers: ['lux'], pool: 'pent', rent: ['month'], agent: true },
+  estate: { def: 'villa', n: ['Поместье с парком', 'Маєток із парком', 'Estate with a park'], area: [1200, 3000], m2Day: 1.4, m2Sale: 7000, tiers: ['lux'], pool: 'villa', rent: ['month'], agent: true },
+  castle: { def: 'villa', n: ['Замок XVIII века', 'Замок XVIII століття', '18th‑century castle'], area: [2500, 6000], m2Day: 1.2, m2Sale: 14000, tiers: ['lux'], pool: 'villa', rent: ['month'], agent: true },
+  island: { def: 'villa', n: ['Частный остров с виллой', 'Приватний острів із віллою', 'Private island with a villa'], area: [4000, 12000], m2Day: 1.1, m2Sale: 28000, tiers: ['lux'], pool: 'villa', rent: ['month'], agent: true },
 };
 const SCENES = { apt: ['room', 'out', 'kitchen', 'bed', 'bath'], room: ['room', 'kitchen', 'bath'], hostel: ['room', 'bath', 'out'], house: ['out', 'room', 'kitchen', 'bath'], pent: ['room', 'terrace', 'kitchen', 'bath'], villa: ['out', 'room', 'bed', 'bath'] };
 const HAS = new Set(HOME_PHOTOS);
@@ -91,7 +97,7 @@ export function factsOf(x) {
 // your conversation about a listing (null if you haven't written yet)
 export const dealOf = (id) => G.s.reChats?.[id] || null;
 // online booking: hostels don't need a chat
-export const needsChat = (l) => l.type !== 'hostel';
+export const needsChat = (l) => l.type !== 'hostel' && !l.agent; // the agent has already agreed everything
 export const confirmed = (l) => !needsChat(l) || dealOf(l.id)?.st === 'ok';
 // the landlord's rules, checked when you actually try to move in
 export function reqBlock(l, period) {
@@ -131,7 +137,42 @@ export function listings(cityId = G.s.player.city, kind = 'rent') {
   return out;
 }
 export const marketDelta = (x) => (x.mk ? x.dk / x.mk - 1 : 0);
-export const findListing = (id) => listings(G.s.player.city, id.includes('_sale_') ? 'sale' : 'rent').find((x) => x.id === id);
+export const findListing = (id) => (id.includes('_agent') ? agentListings(G.s.player.city, id.includes('_sale_') ? 'sale' : 'rent') : listings(G.s.player.city, id.includes('_sale_') ? 'sale' : 'rent')).find((x) => x.id === id);
+
+// ---------------------------------------------------------------- a paid realty agent (Map → Realty agency)
+// For a week the agent shows ~60 homes the public never sees: better repairs, 5–15 % below market, no scammers —
+// and the exclusives, from mansions to castles and private islands.
+export const agentFee = () => nicePrice(60 * Math.max(0.35, countryOf(G.s.player.city).wage), countryOf(G.s.player.city).cur);
+export const agentOn = () => (G.s.agentUntil || 0) > G.s.t;
+export function hireAgent() {
+  if (!spend(agentFee(), 'realty', T('Риелтор: подбор на неделю', 'Ріелтор: підбір на тиждень', 'Realtor: a week of search'))) return { ok: false, msg: T('Не хватает денег', 'Не вистачає грошей', 'Not enough money') };
+  G.s.agentUntil = Math.max(G.s.agentUntil || 0, G.s.t) + 7 * 1440;
+  emit('house');
+  return { ok: true };
+}
+export function agentListings(cityId = G.s.player.city, kind = 'rent') {
+  const s = G.s, week = Math.floor(s.t / (1440 * 7));
+  const r = new RNG(`agent|${s.id}|${cityId}|${week}|${kind}`);
+  const plan = kind === 'rent'
+    ? [['studio', 3], ['flat', 4], ['flat2', 5], ['flat3', 4], ['townhouse', 3], ['house', 3], ['penthouse', 3], ['villa', 2], ['mansion', 2], ['skyloft', 1]]
+    : [['studio', 2], ['flat', 3], ['flat2', 4], ['flat3', 4], ['townhouse', 3], ['house', 4], ['penthouse', 3], ['villa', 3], ['mansion', 3], ['skyloft', 2], ['estate', 2], ['castle', 1], ['island', 1]];
+  const out = [];
+  for (const [type, n] of plan) for (let i = 0; i < n; i++) {
+    const k = KINDS[type];
+    const good = k.tiers.filter((t) => t !== 'shabby' && t !== 'meh');
+    const tier = r.pick(good.length ? good : k.tiers);
+    const d = r.pick(DISTRICTS.filter((x) => x[3] >= 1) .length ? DISTRICTS.filter((x) => x[3] >= 1) : DISTRICTS);
+    const flatty = !['house', 'townhouse', 'villa', 'mansion', 'estate', 'castle', 'island'].includes(type);
+    const floors = flatty ? (['penthouse', 'skyloft'].includes(type) ? r.int(25, 90) : r.pick([9, 12, 16, 17, 25])) : 0;
+    const x = { id: `hm_agent_${kind}_${cityId}_${week}_${type}_${i}`, kind, type, tier, m2: r.int(...k.area), floor: flatty ? (['penthouse', 'skyloft'].includes(type) ? floors : r.int(2, floors)) : 0, floors, metro: r.int(2, 15), district: d.slice(0, 3), dk: d[3], city: cityId, agent: true };
+    x.photos = photosOf(x, week);
+    x.mk = d[3];
+    x.dk *= r.float(0.85, 0.95); // the agent finds them below market
+    if (kind === 'rent') { x.perDay = perDayOf(x); x.periods = k.rent; } else x.price = nicePrice(saleValue(x) * r.float(0.97, 1.05));
+    out.push(x);
+  }
+  return out;
+}
 export function moveInCost(l, period) {
   const d = dealOf(l.id);
   let price = priceFor(l, period);

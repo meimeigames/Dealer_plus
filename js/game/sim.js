@@ -41,6 +41,7 @@ import { onlineTick } from './online.js';
 import { bannedTick, bannedAdsTick } from './banned.js';
 import { burnTick } from './shadow.js';
 import { cityTick } from './city.js';
+import { auditTick } from './bankdesk.js';
 
 let timer = null;
 let paused = false;
@@ -194,6 +195,7 @@ export function tick(fast = false) {
   supportTick();
   phoneTick();
   cityTick();
+  auditTick();
   deliveriesTick();
   workshopTick();
   contTick();

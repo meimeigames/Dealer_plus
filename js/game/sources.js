@@ -373,7 +373,7 @@ function closeLot(lot) {
   if (!lot.mine) { if (lot.touched) aucLog({ kind: 'lost', title: lotName(lot), price: lot.bid, my: lot.myBid, who: lot.bidder }); return; }
   const items = lot.container ? lot.items : [lot.item];
   const units = items.reduce((a, it) => a + sizeUnits(it), 0);
-  if (s.money < lot.bid || (!lot.container && !canStore(lot.item)) || (lot.container && freeSpace() < units)) {
+  if (s.money < lot.bid) {
     lot.failed = true;
     aucLog({ kind: 'failed', title: lotName(lot), price: lot.bid });
     notify('auction', T('Лот аннулирован', 'Лот анульовано', 'Lot cancelled'), T('Не хватило денег или места', 'Не вистачило грошей чи місця', 'Not enough money or space'));
@@ -381,11 +381,32 @@ function closeLot(lot) {
   }
   spend(lot.bid, 'auction', lot.container ? 'container' : itemTitle(lot.item));
   const per = lot.bid / items.length;
-  for (const it of items) addItem(it, per, 'auction');
+  for (const it of items) it.paid = per;
+  (s.aucHold ||= []).push({ id: uid('ah'), title: lotName(lot), items, at: s.t, units });
   lot.won = true;
   aucLog({ kind: 'won', title: lotName(lot), price: lot.bid });
   stat('auctionsWon'); addXP(15);
-  notify('auction', T('Вы выиграли аукцион!', 'Ви виграли аукціон!', 'You won the auction!'), `${lot.container ? T(`Контейнер: ${items.length} вещей`, `Контейнер: ${items.length} речей`, `Storage unit: ${items.length} items`) : itemTitle(lot.item)} — ${fmt(lot.bid)}`, { go: ['inventory'] });
+  notify('auction', T('Вы выиграли аукцион! Заберите в Аукционном доме', 'Ви виграли аукціон! Заберіть в Аукціонному домі', 'You won! Collect it at the Auction house'), `${lot.container ? T(`Контейнер: ${items.length} вещей`, `Контейнер: ${items.length} речей`, `Storage unit: ${items.length} items`) : itemTitle(lot.item)} — ${fmt(lot.bid)}`, { go: ['inventory'] });
+}
+
+// won lots wait at the auction house
+export const aucHold = () => (G.s.aucHold ||= []);
+export function collectHold(id) {
+  const h = aucHold().find((x) => x.id === id); if (!h) return { ok: false };
+  if (freeSpace() < h.units && !h.items.every((it) => canStore(it))) return { ok: false, msg: T('Не хватит места на складе', 'Не вистачить місця на складі', 'Not enough storage space') };
+  for (const it of h.items) addItem(it, it.paid || 0, 'auction');
+  G.s.aucHold = aucHold().filter((x) => x !== h);
+  emit('inv');
+  return { ok: true };
+}
+// the slow way: the auction house couriers it (the longest wait in the game and a fee by distance)
+export function shipHold(id, fee) {
+  const s = G.s, h = aucHold().find((x) => x.id === id); if (!h) return { ok: false };
+  if (!spend(fee, 'service', T('Доставка лота с аукциона', 'Доставка лота з аукціону', 'Auction lot delivery'))) return { ok: false, msg: T('Не хватает денег', 'Не вистачає грошей', 'Not enough money') };
+  for (const it of h.items) s.deliveries.push({ id: uid('d'), kind: 'in', item: it, from: s.player.city, to: s.player.city, start: s.t, eta: s.t + 20, price: 0, who: T('Аукционный дом', 'Аукціонний дім', 'Auction house'), ret: true });
+  s.aucHold = aucHold().filter((x) => x !== h);
+  emit('deliveries');
+  return { ok: true };
 }
 
 // Selling your own item via auction (resolves over time)

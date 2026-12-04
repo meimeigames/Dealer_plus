@@ -11,6 +11,7 @@ import { itemTitle, isVehicle } from './items.js';
 import { day } from './economy.js';
 import { noNeeds } from './needs.js';
 import { wt } from '../core/wait.js';
+import { callAudit, taxMult } from './bankdesk.js';
 
 export const FOOD = [
   { id: 'shawarma', n: ['Шаурма у метро', 'Шаурма біля метро', 'Street shawarma'], price: 3, food: 30, energy: 0, icon: '🌯', junk: 1, risk: 0.04 },
@@ -133,7 +134,7 @@ export const REGIMES = {
   ip: { n: ['ИП', 'ФОП 3 група', 'Business (LLP)'], base: 6, rate: 0.85, reg: 60, d: ['Магазины и заведения, кредитный лимит ×1,6.', 'Магазини й заклади, кредитний ліміт ×1,6.', 'Shops and venues, credit limit ×1.6.'] },
   company: { n: ['ООО / Компания', 'ТОВ / Компанія', 'Company (Ltd)'], base: 30, rate: 1.05, reg: 600, d: ['Магазины и заведения, кредитный лимит ×3 — для крупных кредитов.', 'Магазини й заклади, кредитний ліміт ×3 — для великих кредитів.', 'Shops and venues, credit limit ×3 for big loans.'] },
 };
-export const taxRate = () => { const r = REGIMES[G.s.tax.regime]; return r.rate * Math.max(0.06, countryOf(G.s.player.city).tax); };
+export const taxRate = () => { const r = REGIMES[G.s.tax.regime]; return r.rate * Math.max(0.06, countryOf(G.s.player.city).tax) * taxMult(); };
 export const taxBase = () => REGIMES[G.s.tax.regime].base * countryOf(G.s.player.city).wage;
 // income taxed under the current regime today (after a switch only what was earned since then)
 export const taxable = () => { const t = G.s.tax; return Math.max(0, t.income - (t.from || 0)); };
@@ -207,8 +208,13 @@ export function dailyLife(prevDay) {
       if (s.settings.autoTax && s.money >= due) { payTax(); out.push(T(`Налог списан: ${fmt(due)}`, `Податок списано: ${fmt(due)}`, `Tax auto‑paid: ${fmt(due)}`)); }
       else { s.tax.debt += due * (1 + 0.1 * recordMult()); s.tax.daysLate++; s.bank.credit = clamp(s.bank.credit - 15, 300, 850); notify('gov', T('Налоговый долг', 'Податковий борг', 'Tax debt'), `${fmt(s.tax.debt)}`); }
     }
-  } else if (taxable() > 250 * countryOf(s.player.city).wage && chance(0.22)) {
-    const fine = taxable() * 0.2;
+  }
+  // odd income → the tax office wants an explanation at a bank branch (game/bankdesk.js)
+  const w = countryOf(s.player.city).wage;
+  if (s.tax.regime === 'none' && taxable() > 250 * w && chance(0.3)) callAudit('unreg', taxable());
+  else if (s.tax.regime !== 'none' && taxable() > 160 * w && taxable() > 3 * (s.tax.lastIncome || 0) && chance(0.25)) callAudit('jump', taxable());
+  if (false) {
+    const fine = 0;
     s.tax.debt += fine;
     notify('gov', T('Проверка налоговой', 'Перевірка податкової', 'Tax audit'), T(`Незаконная предпринимательская деятельность. Штраф ${fmt(fine)}`, `Незаконна підприємницька діяльність. Штраф ${fmt(fine)}`, `Unregistered trading. Fine ${fmt(fine)}`));
   }

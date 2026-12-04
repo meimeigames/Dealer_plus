@@ -11,7 +11,7 @@ import { icon } from '../ui/icons.js';
 import { go, rerender, toast, askPrice, confirmBox, sheet, closeSheet, UI, gameDate } from '../ui/shell.js';
 import { img, empty, tags, specs, defectList } from '../ui/comp.js';
 import { itemTitle, itemSub, itemValue, makeItem, isVehicle, rarityName } from '../game/items.js';
-import { auctions, minNext, placeBid, BOXES, rollBox, buyBox, takeBoxPrize, wholesale, buyWholesale, CONTAINERS, containerOffers, buyContainer, openContainer, contState } from '../game/sources.js';
+import { auctions, aucHold, collectHold, shipHold, minNext, placeBid, BOXES, rollBox, buyBox, takeBoxPrize, wholesale, buyWholesale, CONTAINERS, containerOffers, buyContainer, openContainer, contState } from '../game/sources.js';
 import { MODEL } from '../data/catalog.js';
 import { getItem } from '../game/player.js';
 import { canStore, spend, stat, addXP, addItem } from '../game/player.js';
@@ -20,6 +20,7 @@ import { regName, regColors } from './common.js';
 import { sfx } from '../ui/sfx.js';
 import { itemSVG } from '../ui/art.js';
 import { wt } from '../core/wait.js';
+import { isAt } from '../game/city.js';
 
 // ---------------------------------------------------------------- AUCTIONS
 function lotCard(lot) {
@@ -28,10 +29,15 @@ function lotCard(lot) {
   const pic = lot.container ? `<div style="width:100%;height:100%;display:grid;place-items:center;background:linear-gradient(160deg,#5a5040,#2a2418);font-size:54px">📦<div class="tiny m" style="position:absolute;bottom:8px">${lot.hint.map((c) => CATS[c].icon).join(' ')} …</div></div>` : img(lot.item, { tilt: true });
   return `<div class="tile" data-a="go" data-v="lot" data-id="${lot.id}"><div class="img" style="position:relative">${pic}${lot.done ? `<div class="sold">${lot.won ? T('ВАШ', 'ВАШ', 'WON') : T('ЗАКРЫТ', 'ЗАКРИТО', 'CLOSED')}</div>` : ''}</div><div class="pr">${fmt(lot.bid)}</div><div class="nm">${esc(title)}</div><div class="ct">${lot.done ? '—' : `⏱ <span data-cd="${lot.end}"></span>`} · ${lot.mine ? `<span class="g">${T('ваша ставка', 'ваша ставка', 'your bid')}</span>` : esc(lot.bidder || T('нет ставок', 'немає ставок', 'no bids'))}</div></div>`;
 }
+function holdCard() {
+  const hs = aucHold(); if (!hs.length) return '';
+  const fee = shipFee(shipKm('auc_' + G.s.player.city)) * 1.6;
+  return `<div class="card hl"><b>📦 ${T('Ждут выдачи в Аукционном доме', 'Чекають видачі в Аукціонному домі', 'Waiting at the Auction house')}</b>${hs.map((h) => `<div class="row between mt"><span>${esc(h.title)}${h.items.length > 1 ? ` · ${h.items.length} ${T('шт', 'шт', 'pcs')}` : ''}</span>${isAt('auc') ? `<button class="btn xs" data-a="aucget" data-v="${h.id}">${T('Забрать', 'Забрати', 'Collect')}</button>` : `<button class="btn xs dark" data-a="aucship" data-v="${h.id}">🚚 ${fmt(fee)} · 20 ${T('мин', 'хв', 'min')}</button>`}</div>`).join('')}<div class="small m mt">${isAt('auc') ? T('Вы на месте — забирайте.', 'Ви на місці — забирайте.', 'You are here — collect.') : T('Заберите сами (Карта → Аукционный дом) или закажите доставку — она самая долгая.', 'Заберіть самі (Мапа → Аукціонний дім) або замовте доставку — вона найдовша.', 'Collect in person (Map → Auction house) or order the slowest delivery.')}</div></div>`;
+}
 function aucMain() {
   const A = auctions();
   const lots = A.lots.filter((l) => !l.done || l.mine);
-  return `<button class="dr-tab" data-a="audrawer">📋<small>${drCount()}</small></button><p class="p">${T('Торги идут в реальном времени. Ставка в последние секунды продлевает аукцион. «Контейнеры» — кот в мешке: внутри может быть хлам или сокровище.', 'Торги йдуть у реальному часі. Ставка в останні секунди подовжує аукціон.', 'Live bidding. Last‑second bids extend the timer. Storage units are a gamble.')}</p><div class="tiles">${lots.map(lotCard).join('')}</div>`;
+  return holdCard() + `<button class="dr-tab" data-a="audrawer">📋<small>${drCount()}</small></button><p class="p">${T('Торги идут в реальном времени. Ставка в последние секунды продлевает аукцион. «Контейнеры» — кот в мешке: внутри может быть хлам или сокровище.', 'Торги йдуть у реальному часі. Ставка в останні секунди подовжує аукціон.', 'Live bidding. Last‑second bids extend the timer. Storage units are a gamble.')}</p><div class="tiles">${lots.map(lotCard).join('')}</div>`;
 }
 function lotView(p) {
   const A = auctions();
@@ -83,6 +89,8 @@ export const auctionApp = {
   live: true,
   right: () => `<button class="pill dr-open" data-a="audrawer">☰ ${T('Мои лоты', 'Мої лоти', 'My lots')}${drCount() ? ` · ${drCount()}` : ''}</button>`,
   actions: {
+    aucget: (id) => { const r = collectHold(id); if (!r.ok) return toast(r.msg || '—', 'r'); sfx('win'); toast(T('Забрали — лот на складе', 'Забрали — лот на складі', 'Collected — it is in storage'), 'g'); rerender(); },
+    aucship: async (id) => { const fee = shipFee(shipKm('auc_' + G.s.player.city)) * 1.6; if (!(await confirmBox(T('Доставка с аукциона', 'Доставка з аукціону', 'Auction delivery'), T(`${fmt(fee)}, привезут через 20 минут.`, `${fmt(fee)}, привезуть за 20 хвилин.`, `${fmt(fee)}, arrives in 20 minutes.`), T('Заказать', 'Замовити', 'Order')))) return; const r = shipHold(id, fee); if (!r.ok) return toast(r.msg || '—', 'r'); sfx('ok'); toast(T('Курьер приедет через 20 минут', 'Курʼєр приїде за 20 хвилин', 'The courier comes in 20 minutes'), 'g'); rerender(); },
     audrawer: () => openDrawer(),
     drgo: (id, el, ev) => { if (ev?.target?.closest('[data-a="bid"]')) return; closeSheet(); go('lot', { id }); },
     bid: (id, el) => { const lot = auctions().lots.find((l) => l.id === id); const r = placeBid(lot, +el.dataset.w); if (r.ok) { sfx('hit'); toast(T('Ставка принята', 'Ставку прийнято', 'Bid placed'), 'g'); } else toast(r.msg || T('Не удалось', 'Не вдалося', 'Failed'), 'r'); rerender(); },

@@ -20,6 +20,7 @@ import { CARD_SKINS, skinState, ownsSkin, findSkin, buySkin, setSkin } from '../
 import { bankHome, bankRates, bankSkin, bankCredit, bankSave, bankMore, bankCards, bankSkins, bankQR, bankStatusBar, setBankSkin, bankP2P } from './bank_skins.js';
 import { homeData, quote, sendMoney, cancelTx, relink, errText } from '../game/online.js';
 import { CG, slotsView, playSlots, rouletteView, playRoulette, blackjackView, bjDeal, bjHit, bjDouble, bjFinish, diceView, playDice } from './casino_games.js';
+import { freezeCard } from '../game/bankdesk.js';
 
 // ---------------------------------------------------------------- BANK (looks like the real bank app of the country; see bank_skins.js)
 export const bankApp = {
@@ -30,6 +31,13 @@ export const bankApp = {
   statusBar: (v) => bankStatusBar(v),
   views: { main: bankHome, credit: bankCredit, save: bankSave, more: bankMore, cards: bankCards, rates: bankRates, skins: bankSkins, qr: bankQR, p2p: bankP2P },
   actions: {
+    cfreeze: async () => {
+      const lk = G.s.bank?.lock;
+      if (lk?.kind === 'blocked') { toast(T('Карту заблокировал банк — разблокировать можно только в отделении (Карта → Банк)', 'Картку заблокував банк — розблокувати можна лише у відділенні (Мапа → Банк)', 'The bank blocked the card — only a branch can unblock it (Map → Bank)'), 'r'); return; }
+      if (!lk && !(await confirmBox(T('Заморозить карту?', 'Заморозити картку?', 'Freeze the card?'), T('Вор или мошенник ничего не снимет, но и вы не сможете платить, пока не разморозите.', 'Злодій чи шахрай нічого не зніме, але й ви не зможете платити, поки не розморозите.', 'Thieves can’t spend it, but neither can you until you unfreeze it.'), T('Заморозить', 'Заморозити', 'Freeze')))) return;
+      const r = freezeCard(!lk); if (!r.ok) return toast(r.msg, 'r');
+      sfx('ok'); toast(lk ? T('Карта разморожена', 'Картку розморожено', 'Card unfrozen') : T('Карта заморожена', 'Картку заморожено', 'Card frozen'), 'g'); rerender();
+    },
     corder: async (v) => {
       const [bank, id] = v.split(':');
       const r = orderCard(bank, id);

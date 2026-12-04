@@ -31,6 +31,7 @@ import { REPAIR_GAMES } from './mini/repair_games.js';
 import { itemSVG } from './ui/art.js';
 import { itemTitle, itemSub } from './game/items.js';
 import { unlockAudio, sfx } from './ui/sfx.js';
+import { blockCard } from './game/bankdesk.js';
 
 registerGames({ ...ITEM_GAMES, ...WORK_GAMES, ...MORE_GAMES, ...LAB_GAMES, ...LIFE_GAMES, ...PC_GAMES, ...ACC_GAMES, ...REPAIR_GAMES });
 window.GR = { G }; // debug handle
@@ -86,6 +87,8 @@ setInterval(checkUpdate, 5 * 60 * 1000);
 function wire() {
   for (const ev of RERENDER_ON) on(ev, () => safeRerender(ev));
   on('apps', () => { if (!UI.app) renderHome(); });
+  let lockToast = 0;
+  on('cardLocked', (k) => { if (Date.now() - lockToast < 2500) return; lockToast = Date.now(); toast(k === 'blocked' ? T('Оплата не прошла: карта заблокирована. Разблокировать — в отделении банка (Карта → Банк)', 'Оплата не пройшла: картку заблоковано. Розблокувати — у відділенні банку (Мапа → Банк)', 'Payment declined: the card is blocked. Unblock at a branch (Map → Bank)') : T('Оплата не прошла: карта заморожена (разморозить — в приложении банка)', 'Оплата не пройшла: картку заморожено (розморозити — у застосунку банку)', 'Payment declined: the card is frozen (unfreeze in the bank app)'), 'r'); });
   on('city', () => import('./ui/shell.js').then((m) => m.renderStatus()));
   on('dl', () => import('./ui/home.js').then((m) => m.dlRings()));
   on('tick', () => {
@@ -197,11 +200,14 @@ async function lifeEvent(e) {
       const cash = e.loss * 0.4, card = e.loss - cash;
       charge(cash, 'theft', T('Карманник: наличные', 'Кишеньковий злодій: готівка', 'Pickpocket: cash'));
       sfx('lose');
+      // a card frozen in the app is useless to the thief
+      if (G.s.bank?.lock) { toast(T(`Украли наличные ${fmt(cash)}. Карта заморожена — с неё ничего не снять`, `Вкрали готівку ${fmt(cash)}. Картку заморожено — з неї нічого не зняти`, `Cash stolen: ${fmt(cash)}. The card is frozen — nothing to spend`), 'r'); return; }
       // the thief transfers 40 % of what is left on the account, up to 4 times, until you block the card
       const r = await playMini('cardblock', { title: T('Срочно заблокируй карту', 'Терміново заблокуй картку', 'Block the card now'), amount: card, drain: true, pass: 0.6 });
       const left = Math.max(0, G.s.money);
       const spent = r.quit ? left * (1 - Math.pow(0.6, 4)) : Math.min(left, r.spent ?? 0);
       if (spent > 0.01) charge(spent, 'theft', T('Покупки вора по вашей карте', 'Покупки злодія вашою карткою', 'Thief’s purchases on your card'));
+      blockCard(); // the stolen card is blocked: unblock it at a bank branch
       toast(T(`Украли ${fmt(cash + spent)}`, `Вкрали ${fmt(cash + spent)}`, `Stolen: ${fmt(cash + spent)}`), 'r');
     }
   } else if (e.id === 'hotdeal') {
