@@ -32,8 +32,11 @@ import { venueHourly, vordersTick } from './venues.js';
 import { storyTick, ensureDaily } from './quests.js';
 import { dailyEconomy, initEconomy } from './economy.js';
 import { dailyNews, seedNews } from './news.js';
-import { addItem, notify, stat, log, snapshotWorth } from './player.js';
+import { addItem, notify, stat, log, snapshotWorth, earn } from './player.js';
 import { itemTitle } from './items.js';
+import { CAT_DEFECTS } from '../data/catalog.js';
+import { wt } from '../core/wait.js';
+import { fmt } from '../core/money.js';
 import { onlineTick } from './online.js';
 import { bannedTick, bannedAdsTick } from './banned.js';
 import { burnTick } from './shadow.js';
@@ -107,8 +110,35 @@ export async function catchUp(sec, onProgress) {
 }
 export const isPaused = () => paused;
 
+// ~1.5 % of parcels get lost, ~4 % arrive battered (a new visible defect, worse condition)
+const BATTER = /crack|scratch|dent|bent|scuff|crease|corner|shape|broken|chip|stain/;
+function parcelFate(d, it) {
+  const s = G.s, r = Math.random();
+  if (r < 0.015) {
+    (s.lostParcels ||= []).push({ id: d.id, title: itemTitle(it), price: d.price || it.paid || 0, at: s.t + wt(3 * 1440) });
+    notify('delivery', T('Посылка потерялась', 'Посилку загублено', 'Parcel lost'), T(`${itemTitle(it)}: служба доставки начала расследование. Срок — до 3 рабочих дней, потом вернут деньги.`, `${itemTitle(it)}: служба доставки почала розслідування. Строк — до 3 робочих днів, потім повернуть гроші.`, `${itemTitle(it)}: the courier opened an investigation. Up to 3 working days, then you get a refund.`), { go: ['inventory'] });
+    return false;
+  }
+  if (r < 0.055) {
+    const pool = (CAT_DEFECTS[it.cat] || []).filter((c) => BATTER.test(c) && !it.defects.some((x) => x.c === c));
+    if (pool.length) it.defects.push({ c: pool[Math.floor(Math.random() * pool.length)], x: 0.5, y: 0.5, view: 'front', known: true, ship: 1 });
+    it.cond = Math.max(5, (it.cond || 80) - 10 - Math.floor(Math.random() * 20));
+    notify('delivery', T('Посылка пришла побитой', 'Посилка прийшла побитою', 'Parcel arrived battered'), T(`${itemTitle(it)}: коробка смята, на вещи свежие повреждения. Можно открыть спор с продавцом.`, `${itemTitle(it)}: коробку мʼято, на речі свіжі пошкодження. Можна відкрити спір із продавцем.`, `${itemTitle(it)}: crushed box, fresh damage. You can open a dispute with the seller.`), { go: ['inventory'] });
+  }
+  return true;
+}
+function lostTick() {
+  const s = G.s; if (!s.lostParcels?.length) return;
+  const due = s.lostParcels.filter((x) => x.at <= s.t); if (!due.length) return;
+  s.lostParcels = s.lostParcels.filter((x) => x.at > s.t);
+  for (const x of due) {
+    if (x.price > 0) earn(x.price, 'refund', T(`Возврат за потерянную посылку: ${x.title}`, `Повернення за загублену посилку: ${x.title}`, `Refund for a lost parcel: ${x.title}`));
+    notify('delivery', T('Расследование закрыто', 'Розслідування закрито', 'Investigation closed'), T(`${x.title} не нашли — вернули ${fmt(x.price)}.`, `${x.title} не знайшли — повернули ${fmt(x.price)}.`, `${x.title} wasn’t found — refunded ${fmt(x.price)}.`));
+  }
+}
 function deliveriesTick() {
   const s = G.s;
+  lostTick();
   if (!s.deliveries.length) return;
   const due = s.deliveries.filter((d) => d.eta <= s.t);
   if (!due.length) return;
@@ -118,6 +148,8 @@ function deliveriesTick() {
   for (const d of due) {
     if (d.kind === 'in') {
       const it = d.item;
+      // a courier parcel from a seller can get lost (investigation, then the money comes back) or arrive battered
+      if (!d.batch && !d.ret && it && !parcelFate(d, it)) continue;
       it.loc = d.to || s.player.city;
       addItem(it, it.paid ?? d.price, d.ret ? 'return' : 'delivery');
       if (d.batch) batches.add(d.batch);

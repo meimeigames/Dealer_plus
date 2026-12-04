@@ -32,12 +32,14 @@ export const aliveMiners = () => pcv().procs.filter((p) => !p.gone && p.alive &&
 // how much slower everything on the PC is (boot, windows, installs)
 export const slowK = () => 1 + aliveMiners() * 1.5;
 
+const lockAsk = () => { const s = G.s, c = countryOf(s.player.city); return nicePrice(Math.max(15 * Math.max(0.6, c.wage), Math.max(0, s.money) * 0.5), c.cur); };
 export function infect(kind, src = '') {
   const s = G.s, st = pcv(), r = new RNG(uid('vir'));
   if (kind === 'winlock') {
     if (st.lock) return;
     const fam = r.int(0, WIN_FAMILIES.length - 1);
-    st.lock = { fam, code: String(r.int(1000, 9999)), ask: nicePrice(r.float(20, 70) * Math.max(0.6, countryOf(s.player.city).wage), countryOf(s.player.city).cur), tries: 0, lookAt: 0, at: s.t, src };
+    // the locker asks for half of whatever is on your account (at least a small sum)
+    st.lock = { fam, code: String(r.int(1000, 9999)), ask: lockAsk(), tries: 0, lookAt: 0, at: s.t, src };
   } else {
     const [name, path] = r.pick(FAKE_NAMES[kind]);
     st.procs.push({ id: uid('pr'), kind, name, path: path.replace('%USER%', (s.player.name || 'user').split(' ')[0]), cpu: kind === 'miner' ? r.int(55, 92) : r.int(1, 4), mem: r.int(kind === 'miner' ? 300 : 40, kind === 'miner' ? 900 : 160), alive: true, gone: false, respawn: 0, nextSteal: s.t + r.int(120, 300), src });
@@ -117,7 +119,7 @@ export function payLocker() {
   if (G.s.money < L0.ask) return { ok: false, msg: T('Не хватает денег', 'Не вистачає грошей', 'Not enough money') };
   charge(L0.ask, 'scam', T('Перевод «за разблокировку»', 'Переказ «за розблокування»', 'Payment “to unlock”'));
   if (Math.random() < 0.55) { pcv().lock = null; emit('pc'); return { ok: true, honest: true, code: L0.code }; }
-  L0.ask = nicePrice(L0.ask * 1.5, countryOf(G.s.player.city).cur);
+  L0.ask = lockAsk();
   return { ok: true, honest: false };
 }
 // antivirus sites keep a list of unlock codes for known lockers; once per game hour

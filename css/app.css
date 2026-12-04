@@ -1762,3 +1762,5 @@ body.kb-open #homebar { display: none; }
 .ic.dling > span:last-child { color: rgba(255,255,255,.75); }
 .ic.dling .dlr { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.42); border-radius: inherit; }
 .ic.dling .dlr i { width: 54%; aspect-ratio: 1; border-radius: 50%; background: conic-gradient(rgba(255,255,255,.95) calc(var(--p) * 1%), rgba(255,255,255,.22) 0); -webkit-mask: radial-gradient(circle, transparent 54%, #000 56%); mask: radial-gradient(circle, transparent 54%, #000 56%); box-shadow: 0 0 0 2px rgba(0,0,0,.25); transition: background .9s linear; }
+
+.tgx-archrow .tgx-ava { font-size: 20px; }

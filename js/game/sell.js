@@ -32,8 +32,8 @@ export const myListing = (itemId) => G.s.listings.find((l) => l.itemId === itemI
 //  offer — the first offer;  max — the most they'll pay without being talked into more
 const BUYER_K = {
   greedy: { offer: [0.6, 0.75], max: 0.86 }, polite: { offer: [0.84, 0.95], max: 0.98 }, reseller: { offer: [0.5, 0.64], max: 0.76 },
-  collector: { offer: [0.88, 1.0], max: 1.08 }, newbie: { offer: [0.84, 0.96], max: 1.0 }, haggler: { offer: [0.62, 0.78], max: 0.9 },
-  rich: { offer: [0.93, 1.02], max: 1.05 }, angry: { offer: [0.66, 0.8], max: 0.88 }, scammer: { offer: [1, 1.1], max: 1.2 },
+  collector: { offer: [0.88, 1.0], max: 1.05 }, newbie: { offer: [0.84, 0.96], max: 1.0 }, haggler: { offer: [0.62, 0.78], max: 0.9 },
+  rich: { offer: [0.93, 1.0], max: 1.03 }, angry: { offer: [0.66, 0.8], max: 0.88 }, scammer: { offer: [1, 1.1], max: 1.2 },
 };
 // Charisma (0–100): grows with good haggling and sales, the "Haggling" upgrade adds to it. It lifts what buyers
 // will pay (up to +15 %) and how much each argument in a haggle moves them.

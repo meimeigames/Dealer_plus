@@ -42,7 +42,9 @@ export const KIND_NAME = {
 };
 const RESET_WORD = (k) => (['phone', 'tablet', 'laptop', 'console', 'camera', 'drone'].includes(k) ? T('Сбросить до заводских', 'Скинути до заводських', 'Factory reset') : ['cd', 'dvd', 'gamecd', 'cassette', 'vhs'].includes(k) ? T('Перезаписать', 'Перезаписати', 'Overwrite') : T('Отформатировать', 'Відформатувати', 'Format'));
 export const resetWord = RESET_WORD;
-export const passReady = (it) => { const t = it.data?.pwAt; return t == null || G.s.t - t >= 60; };
+// after a failed guess the lock holds for one real minute (PIN series, Windows password, Wi‑Fi)
+export const coolLeft = (it, k) => Math.max(0, Math.ceil(((it?.data?.[k] || 0) + 60000 - Date.now()) / 1000));
+export const passReady = (it) => coolLeft(it, 'pwR') === 0;
 
 function capacityGB(it, m, kind) {
   const src = `${m.name} ${(m.vars?.[it.v || 0]?.[0]) || ''}`;
@@ -75,7 +77,8 @@ export function deviceFiles(it) {
   const year = Math.min(2025, it.year || m.year || 2015);
   const base = { kind, cap, year, dirs: [], used: 0, finds: {}, personal: false };
   if (d.wiped || it.sealed) return { ...base, empty: true, why: d.wiped ? 'wiped' : 'new' };
-  const emptyP = { secure: 0, office: 0.04, tape: 0.04, nas: 0.08, phone: 0.32, laptop: 0.28, tablet: 0.38, console: 0.2, camera: 0.22, drone: 0.3, gamecd: 0, ipod: 0.1, cd: 0, dvd: 0, vhs: 0, cassette: 0, dictaphone: 0.15, dashcam: 0.05 }[kind] ?? 0.22;
+  // flash drives and memory cards are most often empty or useless
+  const emptyP = { usb: 0.45, card: 0.32, secure: 0.12, office: 0.04, tape: 0.04, nas: 0.08, phone: 0.32, laptop: 0.28, tablet: 0.38, console: 0.2, camera: 0.22, drone: 0.3, gamecd: 0, ipod: 0.1, cd: 0, dvd: 0, vhs: 0, cassette: 0, dictaphone: 0.15, dashcam: 0.05 }[kind] ?? 0.22;
   if (r.chance(emptyP)) return { ...base, empty: true, why: 'formatted' };
   let fid = 0;
   const F = (name, type, size, o = {}) => ({ id: 'f' + fid++, name, type, size, date: o.date || `${pad(r.int(1, 28), 2)}.${pad(r.int(1, 12), 2)}.${o.year || r.int(Math.max(1990, year - 2), year)}`, ...o });
@@ -340,11 +343,11 @@ export function decrypted(it, ok) { const d = st(it); if (ok) d.ransom = false; 
 export function pinResult(it, ok) {
   const d = st(it);
   if (ok) d.unlocked = true;
-  else { d.pinFails = (d.pinFails || 0) + 1; if (d.pinFails >= 3) d.wiped = true; }
+  else { d.pinFails = (d.pinFails || 0) + 1; d.pinR = Date.now(); if (d.pinFails >= 3) d.wiped = true; }
   emit('inv');
   return d.pinFails || 0;
 }
-export function passResult(it, ok) { if (ok) st(it).unlocked = true; else st(it).pwAt = G.s.t; emit('inv'); }
+export function passResult(it, ok) { if (ok) st(it).unlocked = true; else st(it).pwR = Date.now(); emit('inv'); }
 // selling a device with someone's data on it
 export function leaksData(it) {
   if (!hasStorage(it)) return false;

@@ -32,7 +32,7 @@ export function npcName(rng, cityId) {
 }
 export function makeBuyer(rng, cityId, o = {}) {
   const { name, fem } = npcName(rng, cityId);
-  const trait = o.trait || rng.weighted(Object.keys(TRAITS), (k) => ({ greedy: 2.2, polite: 2, reseller: 1.4, collector: o.collectible ? 1.6 : 0.4, newbie: 1.5, haggler: 1.8, rich: 0.6, angry: 0.7, scammer: o.noScam ? 0 : 0.45 }[k]));
+  const trait = o.trait || rng.weighted(Object.keys(TRAITS), (k) => ({ greedy: 2.2, polite: 2, reseller: 1.4, collector: o.collectible ? 1.0 : 0.25, newbie: 1.5, haggler: 1.8, rich: 0.35, angry: 0.7, scammer: o.noScam ? 0 : 0.45 }[k]));
   return { name, fem, trait, mood: 0, hue: rng.int(0, 359) };
 }
 export function makeSeller(rng, cityId) {

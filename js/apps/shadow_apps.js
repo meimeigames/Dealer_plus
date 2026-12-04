@@ -103,9 +103,11 @@ export async function wifiPicker() {
   if (!v || v === cur) return;
   let r = connectNet(v);
   if (!r.ok && r.need === 'pass') {
+    const wl = Math.ceil(((G.s.wifiR?.[v] || 0) + 60000 - Date.now()) / 1000);
+    if (wl > 0) { toast(T(`Роутер заблокировал подбор: ещё ${wl} с`, `Роутер заблокував підбір: ще ${wl} с`, `The router blocked guessing: ${wl} s left`), 'r'); return; }
     const g = await playMini('codelock', { title: T('Пароль от Wi‑Fi', 'Пароль від Wi‑Fi', 'Wi‑Fi password'), head: T('Подбор пароля', 'Підбір пароля', 'Cracking the password'), digits: 4, tries: 7, pass: 1 });
     if (g.quit) return;
-    if (g.score < 1) { sfx('err'); toast(T('Не подошёл', 'Не підійшов', 'Wrong password'), 'r'); return; }
+    if (g.score < 1) { (G.s.wifiR ||= {})[v] = Date.now(); sfx('err'); toast(T('Не подошёл. Следующая попытка через минуту', 'Не підійшов. Наступна спроба за хвилину', 'Wrong password. Next try in a minute'), 'r'); return; }
     r = connectNet(v, true);
   }
   if (r.ok) { sfx('ok'); toast(T(`Подключено: ${currentNet().n}`, `Підключено: ${currentNet().n}`, `Connected: ${currentNet().n}`), 'g'); }

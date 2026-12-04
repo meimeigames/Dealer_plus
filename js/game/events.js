@@ -10,7 +10,7 @@ import { countryOf } from '../data/world.js';
 import { wt } from '../core/wait.js';
 
 const POOL = [
-  { id: 'pickpocket', w: 3, ok: () => G.s.money > 15 },
+  { id: 'pickpocket', w: 1.6, ok: () => G.s.money > 15 },
   { id: 'hotdeal', w: 3, ok: () => G.s.money > 20 },
   { id: 'wallet', w: 2, ok: () => true },
   { id: 'parcel', w: 2, ok: () => true },

@@ -15,7 +15,7 @@ import { auctions, minNext, placeBid, BOXES, rollBox, buyBox, takeBoxPrize, whol
 import { MODEL } from '../data/catalog.js';
 import { getItem } from '../game/player.js';
 import { canStore, spend, stat, addXP, addItem } from '../game/player.js';
-import { deliveryTime } from '../game/market.js';
+import { deliveryTime, shipFee, shipKm } from '../game/market.js';
 import { regName, regColors } from './common.js';
 import { sfx } from '../ui/sfx.js';
 import { itemSVG } from '../ui/art.js';
@@ -180,8 +180,10 @@ export const shopApp = {
     whole: async (id) => { const d = wholesale().deals.find((x) => x.id === id); if (!(await confirmBox(L(d.name), `${d.items.length} ${T('шт', 'шт', 'pcs')} · ${fmt(d.price)}`, T('Купить партию', 'Купити партію', 'Buy lot')))) return; const r = buyWholesale(d); toast(r.ok ? T('Партия на складе!', 'Партія на складі!', 'Lot in storage!') : r.msg, r.ok ? 'g' : 'r'); if (r.ok) sfx('cash'); rerender(); },
     buystore: async (id) => {
       const s = G.s; const x = storeFeed().items.find((y) => y.id === id); if (!x || x.sold) return;
-      if (!(await confirmBox(itemTitle(x.item), `${fmt(x.price)}${x.imp ? ' · ' + T('импорт, пошлина 15% при получении', 'імпорт, мито 15%', 'import, 15% duty on arrival') : ''}`, T('Купить', 'Купити', 'Buy')))) return;
-      const cost = x.price * (x.imp ? 1.15 : 1);
+      // the store adds its commission (3 %) and a courier fee by distance
+      const comm = Math.round(x.price * 0.03 * 100) / 100, ship = shipFee(x.imp ? 1500 : shipKm(s.player.city, x.id));
+      if (!(await confirmBox(itemTitle(x.item), `${fmt(x.price)} + ${T('комиссия магазина', 'комісія магазину', 'store fee')} ${fmt(comm)} + ${T('доставка', 'доставка', 'delivery')} ${fmt(ship)}${x.imp ? ' · ' + T('импорт, пошлина 15% при получении', 'імпорт, мито 15%', 'import, 15% duty on arrival') : ''}`, T('Купить', 'Купити', 'Buy')))) return;
+      const cost = x.price * (x.imp ? 1.15 : 1) + comm + ship;
       if (!spend(cost, 'buy', itemTitle(x.item))) return toast(T('Не хватает денег', 'Не вистачає грошей', 'Not enough money'), 'r');
       x.sold = true; x.item.paid = cost;
       s.deliveries.push({ id: uid('d'), kind: 'in', item: x.item, from: x.imp ? 'szx' : s.player.city, to: s.player.city, start: s.t, eta: s.t + deliveryTime(x.imp ? 'szx' : s.player.city, s.player.city) * (x.imp ? 2 : 1), price: cost, who: regName('marketplace') });

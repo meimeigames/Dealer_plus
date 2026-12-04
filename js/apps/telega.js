@@ -13,8 +13,7 @@ import { sfx } from '../ui/sfx.js';
 import {
   CHANNELS, chName, tgState, joined, entryFee, join, postsOf, buyPost, requests, matchesFor, fulfil,
   adminOf, chKind, tgMe, membersOf, dmOf, openDm, dmSay, dmList, tgDeals, dealById, eligibleFor, proposeSale,
-  haggleShare, setDealPrice, agreeDeal, cancelDeal, declineBuyer, meetBuyer,
-} from '../game/tg.js';
+  haggleShare, setDealPrice, agreeDeal, cancelDeal, declineBuyer, meetBuyer, chatMuted, chatArchived, toggleMute, toggleArchive, deleteDm } from '../game/tg.js';
 import { onlineEnabled, isRegistered, tgCheck, tgClaim, tgRelease, TG_NAME_RE } from '../game/online.js';
 
 const TV = { folder: 'all', drawer: false, q: '', search: false };
@@ -40,11 +39,11 @@ function chatRows() {
   for (const c of CHANNELS) {
     const posts = postsOf(c), last = posts[0];
     const kind = chKind(c);
-    rows.push({ key: 'ch_' + c.id, kind, name: chName(c), ic: c.ic, col: c.col, lock: !!c.fee && !joined(c), at: last?.at ?? 0, prev: last ? (last.news || `${last.handle ? `${esc(last.handle.replace('@', ''))}: ` : ''}${itemTitle(last.it)} — ${fmt(last.price)}`) : T('Пока тихо', 'Поки тихо', 'Quiet'), unread: unreadCh(c), act: 'tgopen', v: c.id, muted: kind === 'channel' });
+    rows.push({ key: 'ch_' + c.id, kind, name: chName(c), ic: c.ic, col: c.col, lock: !!c.fee && !joined(c), at: last?.at ?? 0, prev: last ? (last.news || `${last.handle ? `${esc(last.handle.replace('@', ''))}: ` : ''}${itemTitle(last.it)} — ${fmt(last.price)}`) : T('Пока тихо', 'Поки тихо', 'Quiet'), unread: unreadCh(c), act: 'tgopen', v: c.id, muted: chatMuted('ch_' + c.id), arch: chatArchived('ch_' + c.id) });
   }
   for (const d of dmList()) {
     const last = d.msgs[d.msgs.length - 1];
-    rows.push({ key: 'dm_' + d.id, kind: 'dm', name: d.who, at: d.at, prev: last ? `${last.me ? `<span class="tgx-you">${T('Вы', 'Ви', 'You')}:</span> ` : ''}${esc(last.tx)}` : '', unread: d.unread || 0, act: 'tgdm', v: d.id, check: last?.me });
+    rows.push({ key: 'dm_' + d.id, kind: 'dm', name: d.who, at: d.at, prev: last ? `${last.me ? `<span class="tgx-you">${T('Вы', 'Ви', 'You')}:</span> ` : ''}${esc(last.tx)}` : '', unread: d.unread || 0, act: 'tgdm', v: d.id, check: last?.me, muted: chatMuted('dm_' + d.id), arch: chatArchived('dm_' + d.id) });
   }
   return rows.sort((a, b) => b.at - a.at);
 }
@@ -59,8 +58,12 @@ function mainView() {
   if (TV.folder === 'rq') h += requestsList();
   else {
     const q = TV.q.trim().toLowerCase();
-    const list = rows.filter((r) => (TV.folder === 'all' || r.kind === TV.folder) && (!q || r.name.toLowerCase().includes(q)));
-    h += `<div class="tgx-list">${list.map((r) => `<div class="tgx-row" data-a="${r.act}" data-v="${esc(r.v)}" data-key="${r.key}">${ava(r.name, { ic: r.ic, col: r.col })}<div class="tgx-mid"><div class="tgx-l1"><b>${r.kind === 'channel' ? '📢 ' : r.kind === 'group' ? '👥 ' : ''}${esc(r.name)}${r.lock ? ' 🔒' : ''}${r.muted ? ' <span class="tgx-mute">🔇</span>' : ''}</b><small>${r.check ? '<span class="tgx-chk">✓✓</span> ' : ''}${r.at ? when(r.at) : ''}</small></div><div class="tgx-l2"><span>${r.prev}</span>${r.unread ? `<i class="tgx-badge${r.muted ? ' mute' : ''}">${r.unread}</i>` : ''}</div></div></div>`).join('') || `<p class="tgx-empty">${T('Ничего не найдено', 'Нічого не знайдено', 'Nothing found')}</p>`}</div>`;
+    const inArch = TV.folder === 'arch', archived = rows.filter((r) => r.arch);
+    const list = rows.filter((r) => (inArch ? r.arch : !r.arch && (TV.folder === 'all' || r.kind === TV.folder)) && (!q || r.name.toLowerCase().includes(q)));
+    // like Telegram: archived chats hide behind one «Архив» row at the top
+    const archRow = !inArch && TV.folder === 'all' && archived.length ? `<div class="tgx-row tgx-archrow" data-a="tgfolder" data-v="arch">${ava('A', { ic: '🗄', col: '#8a96a3' })}<div class="tgx-mid"><div class="tgx-l1"><b>${T('Архив', 'Архів', 'Archive')}</b></div><div class="tgx-l2"><span>${archived.slice(0, 3).map((r) => esc(r.name)).join(', ')}</span>${archived.some((r) => r.unread) ? `<i class="tgx-badge mute">${archived.reduce((a, r) => a + (r.unread ? 1 : 0), 0)}</i>` : ''}</div></div></div>` : '';
+    const archHead = inArch ? `<div class="tgx-sys">🗄 ${T('Архив: чаты без лишнего шума. Вернуть — ⋮ в чате.', 'Архів: чати без зайвого шуму. Повернути — ⋮ у чаті.', 'Archive: quiet chats. To bring one back — ⋮ in the chat.')}</div>` : '';
+    h += `${archHead}<div class="tgx-list">${archRow}${list.map((r) => `<div class="tgx-row" data-a="${r.act}" data-v="${esc(r.v)}" data-key="${r.key}">${ava(r.name, { ic: r.ic, col: r.col })}<div class="tgx-mid"><div class="tgx-l1"><b>${r.kind === 'channel' ? '📢 ' : r.kind === 'group' ? '👥 ' : ''}${esc(r.name)}${r.lock ? ' 🔒' : ''}${r.muted ? ' <span class="tgx-mute">🔇</span>' : ''}</b><small>${r.check ? '<span class="tgx-chk">✓✓</span> ' : ''}${r.at ? when(r.at) : ''}</small></div><div class="tgx-l2"><span>${r.prev}</span>${r.unread ? `<i class="tgx-badge${r.muted ? ' mute' : ''}">${r.unread}</i>` : ''}</div></div></div>`).join('') || `<p class="tgx-empty">${T('Ничего не найдено', 'Нічого не знайдено', 'Nothing found')}</p>`}</div>`;
   }
   h += `<button class="tgx-fab" data-a="tgcompose">✏️</button>`;
   if (TV.drawer) h += drawer(me);
@@ -101,14 +104,14 @@ function chatView(p) {
   st.seen[c.id] = G.s.t;
   const posts = postsOf(c).slice().reverse();
   const mine = tgDeals().filter((d) => d.ch === c.id && ['posted', 'buyer'].includes(d.st));
-  let h = top(backBtn, `<div class="tgx-hd" data-a="go" data-v="info" data-id="${c.id}">${ava(chName(c), { ic: c.ic, col: c.col, cls: 'sm' })}<div><b>${esc(chName(c))}${c.fee ? ' 🔒' : ''}</b><small>${k(c.members)} ${group ? T('участников', 'учасників', 'members') : T('подписчиков', 'підписників', 'subscribers')}</small></div></div>`, `<button class="tgx-ib" data-a="go" data-v="info" data-id="${c.id}">⋮</button>`);
+  let h = top(backBtn, `<div class="tgx-hd" data-a="go" data-v="info" data-id="${c.id}">${ava(chName(c), { ic: c.ic, col: c.col, cls: 'sm' })}<div><b>${esc(chName(c))}${c.fee ? ' 🔒' : ''}</b><small>${k(c.members)} ${group ? T('участников', 'учасників', 'members') : T('подписчиков', 'підписників', 'subscribers')}</small></div></div>`, `<button class="tgx-ib" data-a="tgmenu" data-v="ch_${c.id}">⋮</button>`);
   h += `<div class="tgx-feed">`;
   if (lock) h += `<div class="tgx-sys">${T('Что сейчас в чате:', 'Що зараз у чаті:', 'In the chat now:')}</div>`;
   h += (lock ? posts.slice(-2) : posts).map((x) => postBubble(x, c, lock, group)).join('') || `<div class="tgx-sys">${T('Пока тихо', 'Поки тихо', 'Quiet for now')}</div>`;
   h += mine.map((d) => `<div class="tgx-msg in${group ? ' g' : ''}">${group ? ava(adminOf(c).name, { cls: 'xs' }) : ''}<div class="tgx-bub"><b class="tgx-from" style="color:${c.col}">${esc(adminOf(c).name)}</b>🔥 ${esc(d.title)}<br>💰 <b>${fmt(d.price)}</b><br>✍️ ${T('Писать', 'Писати', 'DM')} ${esc(tgMe().user ? '@' + tgMe().user : tgMe().name)}<span class="tgx-meta">${T('ваш пост', 'ваш пост', 'your post')} · ${hm(d.at)}</span></div></div>`).join('');
   h += `</div>`;
   if (lock) h += `<div class="tgx-bottom"><button class="tgx-join" data-a="tgjoin" data-v="${c.id}">${T(`Вступить за ${fmt(entryFee(c))}`, `Вступити за ${fmt(entryFee(c))}`, `Join for ${fmt(entryFee(c))}`)}</button></div>`;
-  else if (!group) h += `<div class="tgx-bottom"><button class="tgx-join ghost" data-a="go" data-v="info" data-id="${c.id}">🔇 ${T('Без звука', 'Без звуку', 'Mute')}</button></div>`;
+  else if (!group) h += `<div class="tgx-bottom"><button class="tgx-join ghost" data-a="tgmenu" data-v="ch_${c.id}">🔇 ${T('Без звука', 'Без звуку', 'Mute')}</button></div>`;
   else h += `<div class="tgx-bottom tgx-inputbar"><span>📎</span><div class="tgx-fake" data-a="tgadmin" data-v="${c.id}">${T('Хотите продать? Напишите админу…', 'Хочете продати? Напишіть адміну…', 'Want to sell? Message the admin…')}</div><span>🎤</span></div>`;
   return wrap(h);
 }
@@ -153,7 +156,7 @@ function dmView(p) {
   d.unread = 0;
   const deal = d.deal ? dealById(d.deal) : null;
   const seen = d.role === 'admin' ? 'online' : 'recent';
-  let h = top(backBtn, `<div class="tgx-hd">${ava(d.who, { cls: 'sm' })}<div><b>${esc(d.who)}</b><small>${statusTx(seen)}</small></div></div>`, `<button class="tgx-ib">📞</button>`);
+  let h = top(backBtn, `<div class="tgx-hd">${ava(d.who, { cls: 'sm' })}<div><b>${esc(d.who)}${chatMuted('dm_' + d.id) ? ' 🔇' : ''}</b><small>${statusTx(seen)}</small></div></div>`, `<button class="tgx-ib" data-a="tgmenu" data-v="dm_${d.id}">⋮</button>`);
   h += `<div class="tgx-feed">`;
   let day = -1;
   for (const m of d.msgs) {
@@ -221,6 +224,21 @@ export const tgApp = {
   actions: {
     tgdrawer: () => { TV.drawer = !TV.drawer; rerender(); },
     tgsearch: () => { TV.search = !TV.search; if (!TV.search) TV.q = ''; rerender(); setTimeout(() => document.querySelector('.tgx-search input')?.focus(), 50); },
+    // ⋮ in a chat: mute, archive, delete (private chats) / info (channels and groups)
+    tgmenu: async (key) => {
+      const dm = key.startsWith('dm_'), id = key.slice(3);
+      const opts = [
+        { v: 'mute', label: chatMuted(key) ? `🔔 ${T('Включить уведомления', 'Увімкнути сповіщення', 'Unmute')}` : `🔇 ${T('Заглушить', 'Вимкнути звук', 'Mute')}` },
+        { v: 'arch', label: chatArchived(key) ? `📤 ${T('Вернуть из архива', 'Повернути з архіву', 'Unarchive')}` : `🗄 ${T('В архив', 'В архів', 'Archive')}` },
+        ...(dm ? [{ v: 'del', label: `🗑 ${T('Удалить чат', 'Видалити чат', 'Delete chat')}`, cls: 'red' }] : [{ v: 'info', label: `ℹ️ ${T('Информация', 'Інформація', 'Info')}` }]),
+      ];
+      const v = await choose(T('Чат', 'Чат', 'Chat'), opts);
+      if (v === 'mute') toast(toggleMute(key) ? T('Чат без звука', 'Чат без звуку', 'Chat muted') : T('Уведомления включены', 'Сповіщення увімкнено', 'Notifications on'));
+      else if (v === 'arch') { const a = toggleArchive(key); toast(a ? T('Чат в архиве', 'Чат в архіві', 'Chat archived') : T('Чат вернулся в список', 'Чат повернувся до списку', 'Chat is back in the list')); if (a) { TV.folder = 'all'; go('main'); return; } }
+      else if (v === 'del') { if (!(await confirmBox(T('Удалить чат?', 'Видалити чат?', 'Delete the chat?'), T('Переписка исчезнет у вас. Собеседник это заметит.', 'Листування зникне у вас. Співрозмовник це помітить.', 'The chat disappears for you. The other side will notice.'), T('Удалить', 'Видалити', 'Delete'), undefined, true))) return; deleteDm(id); toast(T('Чат удалён', 'Чат видалено', 'Chat deleted')); go('main'); return; }
+      else if (v === 'info') { go('info', { id }); return; }
+      rr();
+    },
     tgfolder: (v) => { TV.folder = v; TV.drawer = false; if (UI.view !== 'main') go('main'); else rerender(); },
     tgnight: () => { const st = tgState(); st.light = !st.light; rerender(); },
     tgmute: () => { const st = tgState(); st.mute = !st.mute; rerender(); },

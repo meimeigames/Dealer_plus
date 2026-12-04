@@ -4,7 +4,7 @@ import { G, emit } from '../core/state.js';
 import { RNG } from '../core/rng.js';
 import { T, L } from '../core/i18n.js';
 import { uid, clamp, chance, rnd, rint, pickR } from '../core/util.js';
-import { CITY, countryOf } from '../data/world.js';
+import { CITY, countryOf, distanceKm } from '../data/world.js';
 import { DEFECTS, CATS } from '../data/catalog.js';
 import { makeItem, itemValue, itemTitle, isVehicle, defectName, knownDefects } from './items.js';
 import { nicePrice, fmt } from '../core/money.js';
@@ -132,7 +132,11 @@ export function pickupInfo(l) {
   const fare = own ? 1.5 : l.dist === 0 ? 1 : 2 + (l.dist % 4);
   return { time: own ? Math.round(base * 0.5) : base, fare, energy: own ? 3 : 6 };
 }
-export function deliveryFee(l) { return Math.max(3, l.price * 0.03); }
+// courier price grows with the distance (within the city 3–25 km by the seller's district, between cities the real
+// distance), big things cost more; plus the platform's safe‑deal fee of 1.5 %
+export const shipKm = (fromCity, key = '') => { const s = G.s; if (fromCity && fromCity !== s.player.city) return distanceKm(fromCity, s.player.city); let h = 7; for (const ch of String(key)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return 3 + (h % 23); };
+export const shipFee = (km, big = false) => Math.round(((big ? 18 : 2.4) + km * (big ? 0.35 : 0.035)) * 100) / 100;
+export function deliveryFee(l) { return Math.round((shipFee(shipKm(l.city, l.id), isVehicle(l.item)) + l.price * 0.015) * 100) / 100; }
 export function deliveryTime(cityFrom, cityTo, big) {
   const base = cityFrom === cityTo ? 150 : 420;
   return wt(Math.round(base * (big ? 1.6 : 1) * (1 - upLevel('delivery') * 0.15)));

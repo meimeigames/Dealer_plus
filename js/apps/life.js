@@ -30,6 +30,7 @@ import { sfx } from '../ui/sfx.js';
 import { playMini } from '../mini/engine.js';
 import { PK, PDOCS, ARGS, argLabel, offers, findOffer, canHere, negOf, argue, refuseRaise, agree, take, docState, orderPDoc, startBuild, release, pstate, wealthAsk, parkSlots, builtSlots, week as pkWeek, MAP_KINDS, lotMap, seenOf, lookAt, walkMins, sellSpot, sellPrice } from '../game/parking.js';
 import { wt } from '../core/wait.js';
+import { dumpCard, digDumpster } from './work.js';
 
 // ---------------------------------------------------------------- PROFILE
 function profMain() {
@@ -493,7 +494,7 @@ function fleaFeed() {
 const POIS = [
   { id: 'flea', x: 22, y: 30, e: '🧺', n: ['Барахолка', 'Барахолка', 'Flea market'] },
   { id: 'pawn', x: 60, y: 22, e: '💍', n: ['Ломбард', 'Ломбард', 'Pawn shop'], app: 'pawn' },
-  { id: 'dump', x: 80, y: 62, e: '🗑️', n: ['Мусорки', 'Смітники', 'Dumpsters'], app: 'free' },
+  { id: 'dump', x: 80, y: 62, e: '🗑️', n: ['Мусорки', 'Смітники', 'Dumpsters'] },
   { id: 'mall', x: 46, y: 52, e: '🛍', n: ['ТЦ', 'ТЦ', 'Mall'], app: 'shop' },
   { id: 'auc', x: 70, y: 40, e: '🔨', n: ['Аукционный дом', 'Аукціонний дім', 'Auction house'], app: 'auction' },
   { id: 'work', x: 30, y: 70, e: '💼', n: ['Центр занятости', 'Центр зайнятості', 'Job center'], app: 'jobs' },
@@ -523,10 +524,11 @@ function fleaView() {
 export const mapApp = {
   id: 'map', glyph: 'map', lvl: 1,
   name: ['Карта', 'Мапа', 'Map'], colors: ['#2fbf71', '#16804a'],
-  views: { main: mapMain, flea: fleaView },
-  title: (v) => (v === 'flea' ? T('Барахолка', 'Барахолка', 'Flea market') : T('Карта города', 'Мапа міста', 'City map')),
+  views: { main: mapMain, flea: fleaView, dump: () => dumpCard() },
+  title: (v) => (v === 'flea' ? T('Барахолка', 'Барахолка', 'Flea market') : v === 'dump' ? T('Мусорки', 'Смітники', 'Dumpsters') : T('Карта города', 'Мапа міста', 'City map')),
   actions: {
-    poi: (v) => { const p = POIS.find((x) => x.id === v); if (p.id === 'flea') go('flea'); else openApp(p.app); },
+    poi: (v) => { const p = POIS.find((x) => x.id === v); if (p.id === 'flea' || p.id === 'dump') go(p.id); else openApp(p.app); },
+    dig: () => digDumpster(),
     haggle: async (id) => {
       const x = fleaFeed().items.find((y) => y.id === id);
       const { playMini } = await import('../mini/engine.js');

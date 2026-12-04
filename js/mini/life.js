@@ -343,11 +343,13 @@ function thief(api) {
 
 // ---------------------------------------------------------------- CARD BLOCK: stop the thief spending from a stolen card
 const SHOPS = ['Сільпо', 'АТБ', 'Пятёрочка', 'Магнит', 'Shell', 'McDonald’s', 'Zara', 'Steam', 'Rozetka', 'Wildberries', 'Bolt', 'Lidl'];
-function cardblock(api, { amount = 50 }) {
+// drain: the thief empties the account — every transfer takes 40 % of what is left, up to 4 transfers
+function cardblock(api, { amount = 50, drain = false }) {
   const phys = String(ri(1000, 9999)), virt = String(ri(1000, 9999));
   const layout = pick(['cards', 'more']);
   const sms = String(ri(1000, 9999));
-  let spent = 0, screen = 'home', blocked = false, wrong = 0, smsShown = false, code = '';
+  let spent = 0, screen = 'home', blocked = false, wrong = 0, smsShown = false, code = '', transfers = 0;
+  const money0 = Math.max(0, G.s?.money || 0);
   const charges = [];
   let nextBuy = 2.6;
   api.body.innerHTML = `<div class="proc cb"><div class="phd"><h3>${T('Кошелёк украли — с ним пластиковая карта!', 'Гаманець вкрали — з ним пластикова картка!', 'Wallet stolen — with your plastic card!')}</h3><p class="pdesc">${T(`Вор уже расплачивается картой ••${phys}. Заблокируй её в банковском приложении как можно быстрее. Виртуальную карту в телефоне не трогай — она тебе ещё нужна.`, `Злодій уже розраховується карткою ••${phys}. Заблокуй її в банківському застосунку якнайшвидше. Віртуальну картку в телефоні не чіпай — вона тобі ще потрібна.`, `The thief is already paying with card ••${phys}. Block it in the bank app ASAP. Leave the virtual card on your phone alone — you still need it.`)}</p></div><div class="bankui"><div class="bnot"></div><div class="bscr"></div></div><div class="cbsum">${T('Потрачено вором', 'Витрачено злодієм', 'Spent by thief')}: <b class="r sp">0</b> / ${fmt(amount)}</div></div>`;
@@ -386,18 +388,18 @@ function cardblock(api, { amount = 50 }) {
     render();
   };
   const toastN = (h) => { const d = document.createElement('div'); d.className = 'bn'; d.innerHTML = h; not.prepend(d); setTimeout(() => d.remove(), 3600); };
-  const end = () => { const saved = clamp(1 - spent / amount, 0, 1); api.end({ score: saved, saved, spent, emoji: blocked ? '🔒' : '💸', title: blocked ? T('Карта заблокирована', 'Картку заблоковано', 'Card blocked') : T('Вор потратил всё', 'Злодій витратив усе', 'The thief spent it all'), text: T(`Вор успел потратить ${fmt(spent)} из ${fmt(amount)}`, `Злодій встиг витратити ${fmt(spent)} з ${fmt(amount)}`, `The thief spent ${fmt(spent)} of ${fmt(amount)}`) }); };
+  const end = () => { const saved = drain ? clamp(1 - transfers / 4, 0, 1) : clamp(1 - spent / amount, 0, 1); api.end({ score: saved, saved, spent, emoji: blocked ? '🔒' : '💸', title: blocked ? T('Карта заблокирована', 'Картку заблоковано', 'Card blocked') : T('Вор потратил всё', 'Злодій витратив усе', 'The thief spent it all'), text: T(`Вор успел потратить ${fmt(spent)} из ${fmt(amount)}`, `Злодій встиг витратити ${fmt(spent)} з ${fmt(amount)}`, `The thief spent ${fmt(spent)} of ${fmt(amount)}`) }); };
   api.onTick((dt) => {
     if (api.ended || blocked) return;
     nextBuy -= dt;
     if (nextBuy <= 0) {
       nextBuy = 2.4 + Math.random() * 1.6;
-      const sum = Math.min(amount - spent, amount * (0.08 + Math.random() * 0.12));
-      spent += sum; charges.push(sum);
+      const sum = drain ? Math.max(0, (money0 - spent) * 0.4) : Math.min(amount - spent, amount * (0.08 + Math.random() * 0.12));
+      spent += sum; charges.push(sum); transfers++;
       spEl.textContent = fmt(spent);
       api.sfx('err');
       toastN(`💳 ••${phys} · ${pick(SHOPS)} · <b class="r">−${fmt(sum)}</b>`);
-      if (spent >= amount - 0.01) end();
+      if (drain ? transfers >= 4 : spent >= amount - 0.01) end();
     }
   });
   render();

@@ -12,7 +12,7 @@ import { sfx } from '../ui/sfx.js';
 import { DEFECTS } from '../data/catalog.js';
 import {
   storageKind, deviceFiles, accessOf, LOCKED, connect, wipe, recover, recoverCost, tryWallet, cashWallet, returnToOwner, dashAction, corpAction, rareSell,
-  runExe, payRansom, decrypted, pinResult, passResult, passReady, KIND_NAME, resetWord,
+  runExe, payRansom, decrypted, pinResult, passResult, passReady, coolLeft, KIND_NAME, resetWord,
 } from '../game/files.js';
 import { runOnPc } from '../game/pcvirus.js';
 import { lootButtons, lootAct, lootIcon } from '../game/files_extra.js';
@@ -40,7 +40,7 @@ export function filesView(p) {
     if (acc.why === 'dead' || acc.why === 'click') act = `<button class="btn block mt" data-a="frecover" data-v="${it.id}">🛠 ${T('Сервис восстановления данных', 'Сервіс відновлення даних', 'Data recovery service')} · ${fmt(recoverCost(it))}</button><p class="small m mt">${T('Шанс около 70%. Если не выйдет — деньги не возвращают.', 'Шанс близько 70%. Якщо не вийде — гроші не повертають.', 'About a 70% chance. No refund if it fails.')}</p>`;
     if (!FV.pc && ['pin', 'pass'].includes(acc.why)) act = `<button class="btn block mt" data-a="fpc" data-v="${it.id}">🖥 ${T('Подбирать на ПК', 'Підбирати на ПК', 'Crack it on the PC')}</button>`;
     else if (acc.why === 'pin') act = `<button class="btn block mt" data-a="fpin" data-v="${it.id}">⌨️ ${T('Подобрать PIN', 'Підібрати PIN', 'Crack the PIN')} · ${3 - (d.pinFails || 0)}/3</button>`;
-    else if (acc.why === 'pass') act = `<button class="btn block mt" data-a="fpass" data-v="${it.id}" ${passReady(it) ? '' : 'disabled'}>🔑 ${passReady(it) ? T('Подобрать пароль', 'Підібрати пароль', 'Guess the password') : T('Попытка раз в игровой час', 'Спроба раз на ігрову годину', 'One try per game hour')}</button>${wipeBtn.replace('dark block mt', 'dark block mt')}`;
+    else if (acc.why === 'pass') act = `<button class="btn block mt" data-a="fpass" data-v="${it.id}">🔑 ${passReady(it) ? T('Подобрать пароль', 'Підібрати пароль', 'Guess the password') : T('Повтор через минуту после ошибки', 'Повтор за хвилину після помилки', 'Retry a minute after a miss')}</button>${wipeBtn.replace('dark block mt', 'dark block mt')}`;
     return `${head}<div class="card warn">${esc(LOCKED[acc.why] ? LOCKED[acc.why]() : '')}</div>${act}`;
   }
   // from the phone (OTG) you only get a summary; the files themselves open on the PC
@@ -145,6 +145,7 @@ export const filesActions = {
   frecover: async (id) => { const it = getItem(id); const r = recover(it); if (r.ok) { sfx('win'); toast(T('Сервис спас данные!', 'Сервіс врятував дані!', 'The lab saved the data!'), 'g'); } else toast(r.msg, 'r'); rerender(); },
   fpin: async (id) => {
     const it = getItem(id);
+    const w = coolLeft(it, 'pinR'); if (w) return toast(T(`Флешка заблокировала ввод после ошибки: ещё ${w} с`, `Флешка заблокувала введення після помилки: ще ${w} с`, `The drive locked input after a miss: ${w} s left`), 'r');
     const r = await playMini('codelock', { title: T('PIN защищённой флешки', 'PIN захищеної флешки', 'Secure drive PIN'), head: T('Аппаратный PIN', 'Апаратний PIN', 'Hardware PIN'), digits: 4, tries: 7, pass: 1 });
     if (r.quit) return;
     const fails = pinResult(it, r.score >= 1);
@@ -154,10 +155,11 @@ export const filesActions = {
   },
   fpass: async (id) => {
     const it = getItem(id);
+    const w = coolLeft(it, 'pwR'); if (w) return toast(T(`Windows: «Слишком много попыток». Ещё ${w} с`, `Windows: «Забагато спроб». Ще ${w} с`, `Windows: “Too many attempts”. ${w} s left`), 'r');
     const r = await playMini('codelock', { title: T('Пароль Windows', 'Пароль Windows', 'Windows password'), head: T('Пароль учётной записи', 'Пароль облікового запису', 'Account password'), digits: 4, tries: 6, pass: 1 });
     if (r.quit) return;
     passResult(it, r.score >= 1);
-    if (r.score >= 1) { sfx('win'); toast(T('Вы вошли в систему', 'Ви увійшли в систему', 'You’re in'), 'g'); } else toast(T('Не подошло. Следующая попытка через игровой час.', 'Не підійшло. Наступна спроба через ігрову годину.', 'No luck. Next try in a game hour.'), 'r');
+    if (r.score >= 1) { sfx('win'); toast(T('Вы вошли в систему', 'Ви увійшли в систему', 'You’re in'), 'g'); } else toast(T('Не подошло. Следующая попытка через минуту.', 'Не підійшло. Наступна спроба за хвилину.', 'No luck. Next try in a minute.'), 'r');
     rerender();
   },
   fransom: async (id) => { const it = getItem(id); const r = payRansom(it); if (!r) return; if (r.msg) return toast(r.msg, 'r'); toast(r.ok ? T('Вымогатели прислали ключ — файлы снова открываются', 'Вимагачі надіслали ключ — файли знову відкриваються', 'They sent the key — files open again') : T('Деньги ушли, ключа нет. Файлы потеряны.', 'Гроші пішли, ключа немає. Файли втрачено.', 'Paid, no key. The files are gone.'), r.ok ? 'g' : 'r'); rerender(); },

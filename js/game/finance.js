@@ -35,7 +35,7 @@ export function takeLoan(amount, termIdx) {
   if (s.tax.debt > 0) return { ok: false, msg: T('Сначала погасите налоговый долг', 'Спочатку погасіть податковий борг', 'Pay off your tax debt first') };
   const term = LOAN_TERMS[termIdx];
   const total = amount * (1 + term.rate * ci.mult);
-  s.bank.loans.push({ id: uid('ln'), amt: amount, left: total, due: s.t + term.days * 1440, at: s.t });
+  s.bank.loans.push({ id: uid('ln'), amt: amount, left: total, due: s.t + term.days * 1440, due0: s.t + term.days * 1440, at: s.t });
   earn(amount, 'loan', T('Кредит', 'Кредит', 'Loan'));
   stat('loans');
   emit('bank');
@@ -51,9 +51,14 @@ export function repayLoan(id, amount) {
   l.left -= amount;
   if (l.left <= 0.01) {
     s.bank.loans = s.bank.loans.filter((x) => x !== l);
-    const early = s.t < l.due;
-    s.bank.credit = clamp(s.bank.credit + (early ? 18 : 10), 300, 850);
-    s.bank.creditLog.unshift({ t: s.t, d: early ? 18 : 10, why: 'repaid' });
+    // the rating grows only for a loan you actually carried (≥ 40 % of its term, at least 6 h) and at most +20 a day:
+    // taking a loan and paying it back a minute later no longer pumps the limit up
+    const held = s.t - (l.at || 0), term = Math.max(1, (l.due0 || l.due) - (l.at || 0));
+    const g = (s.bank.credGain ||= { day: -1, n: 0 }); if (g.day !== day()) { g.day = day(); g.n = 0; }
+    let d = held >= Math.max(360, term * 0.4) ? (s.t < l.due ? 12 : 8) : 0;
+    d = Math.max(0, Math.min(d, 20 - g.n));
+    if (d) { g.n += d; s.bank.credit = clamp(s.bank.credit + d, 300, 850); s.bank.creditLog.unshift({ t: s.t, d, why: 'repaid' }); }
+    else notify('bank', T('Кредит погашен', 'Кредит погашено', 'Loan repaid'), T('Рейтинг не вырос: кредит погашен слишком быстро (или дневной предел роста уже набран).', 'Рейтинг не зріс: кредит погашено надто швидко (або денний ліміт росту вже набрано).', 'Rating unchanged: the loan was repaid too fast (or today’s growth cap is reached).'), { silent: true });
   }
   emit('bank');
   return true;

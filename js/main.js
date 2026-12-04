@@ -196,8 +196,10 @@ async function lifeEvent(e) {
       const cash = e.loss * 0.4, card = e.loss - cash;
       charge(cash, 'theft', T('Карманник: наличные', 'Кишеньковий злодій: готівка', 'Pickpocket: cash'));
       sfx('lose');
-      const r = await playMini('cardblock', { title: T('Срочно заблокируй карту', 'Терміново заблокуй картку', 'Block the card now'), amount: card, pass: 0.6 });
-      const spent = r.quit ? card : Math.min(card, r.spent ?? card);
+      // the thief transfers 40 % of what is left on the account, up to 4 times, until you block the card
+      const r = await playMini('cardblock', { title: T('Срочно заблокируй карту', 'Терміново заблокуй картку', 'Block the card now'), amount: card, drain: true, pass: 0.6 });
+      const left = Math.max(0, G.s.money);
+      const spent = r.quit ? left * (1 - Math.pow(0.6, 4)) : Math.min(left, r.spent ?? 0);
       if (spent > 0.01) charge(spent, 'theft', T('Покупки вора по вашей карте', 'Покупки злодія вашою карткою', 'Thief’s purchases on your card'));
       toast(T(`Украли ${fmt(cash + spent)}`, `Вкрали ${fmt(cash + spent)}`, `Stolen: ${fmt(cash + spent)}`), 'r');
     }
@@ -274,7 +276,7 @@ async function bootScreen() {
       G.s = newState({ name, lang: SETUP.lang, country: SETUP.country, city: SETUP.city });
       unlockAudio(); sfx('win');
       startGame();
-      log('sys', T('Добро пожаловать! Начните с «Работы» и «Даром».', 'Ласкаво просимо! Почніть із «Роботи» і «Даром».', 'Welcome! Start with Jobs and Freebies.'));
+      log('sys', T('Добро пожаловать! Начните с «Работы» и «Карты» (мусорки, барахолка).', 'Ласкаво просимо! Почніть із «Роботи» і «Мапи» (смітники, барахолка).', 'Welcome! Start with Jobs and the Map (dumpsters, flea market).'));
       setTimeout(() => banner({ app: 'quests', title: T('Первое задание', 'Перше завдання', 'First quest'), text: T('Скачайте «Работу» в App Market и найдите вакансию', 'Завантажте «Роботу» в App Market і знайдіть вакансію', 'Get the Jobs app from App Market and find a vacancy'), go: ['appstore', 'app', { id: 'jobs' }] }), 1200);
     });
   }

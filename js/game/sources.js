@@ -86,7 +86,7 @@ export function dumpsterLoot(score) {
   const n = score > 0.8 ? 2 : 1;
   const out = [];
   for (let i = 0; i < n; i++) {
-    if (rng.chance(0.25 - score * 0.15)) continue;
+    if (rng.chance(0.48 - score * 0.2)) continue; // more often nothing at all
     const it = makeItem(rng, { city: s.player.city, quality: 'junk', maxVal: rng.chance(0.05) ? 2000 : 120, rareBoost: score * 0.6 + upLevel('network') * 0.2, lockRate: 0.3 });
     if (isVehicle(it)) continue;
     out.push(it);

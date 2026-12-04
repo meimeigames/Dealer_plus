@@ -384,6 +384,8 @@ LOOT.push(
 const LOOT_BY = {}; // filled at the end of the file, after every LOOT.push
 export const lootIcon = (key) => LOOT_BY[key]?.ic || '✨';
 
+// cheap flash drives and cards rarely hold anything worth money
+const LOOT_K = { usb: 0.45, card: 0.55 };
 // called by deviceFiles(): adds folders and loot to `base`
 export function extraFiles(it, c) {
   const { kind, year, base, F, dir } = c;
@@ -399,7 +401,7 @@ export function extraFiles(it, c) {
   let n = 0;
   for (const L of LOOT) {
     if (n >= 3 || !L.kinds.includes(kind) || (L.y && year < L.y)) continue;
-    if (!r.chance(L.p)) continue;
+    if (!r.chance(L.p * (LOOT_K[kind] ?? 1))) continue;
     n++;
     const d = L.roll(r, c);
     (base.finds.loot ||= {})[L.key] = d;
@@ -731,16 +733,18 @@ LOOT.push(
 // A locker receipt, a pawn ticket, a pre‑order, a key to a garage, a flash sale… — these put actual items into the
 // inventory (or ask for money first). `retry: true` keeps the find unused when the player can't pay yet.
 const gift = (seed, o, paid = 0) => { const x = makeItem(new RNG('loot|' + seed), { fakeRate: 0, ...o }); addItem(x, paid, 'found'); return x; };
-// paid finds must be worth more than the price: try a few rolls until the real value clears `minUsd`
-const giftWorth = (seed, o, minUsd, paid = 0) => {
-  let best = null, bv = -1;
-  for (let k = 0; k < 30; k++) {
-    const x = makeItem(new RNG(`loot|${seed}|${k}`), { fakeRate: 0, ...o });
+// paid finds are a small win, not a jackpot: the item is worth only ~5–20 % more than you pay (tries rolls until the
+// real value lands in [lo, hi], otherwise takes the closest)
+const giftWorth = (seed, o, lo, hi, paid = 0) => {
+  let best = null, bd = Infinity;
+  for (let k = 0; k < 40; k++) {
+    const x = makeItem(new RNG(`loot|${seed}|${k}`), { fakeRate: 0, minVal: lo * 0.8, maxVal: hi * 1.4, ...o, ...(o.models ? { model: o.models[(seed + k) % o.models.length].id } : {}) });
     if (o.cond) x.cond = Math.max(x.cond, o.cond);
     if (o.worn) x.cond = Math.min(x.cond, 60);
     const v = itemValue(x, G.s.player.city, 'true');
-    if (v >= minUsd) { best = x; break; }
-    if (v > bv) { bv = v; best = x; }
+    if (v >= lo && v <= hi) { best = x; break; }
+    const dist = Math.abs(v - (lo + hi) / 2);
+    if (dist < bd) { bd = dist; best = x; }
   }
   addItem(best, paid, 'found'); return best;
 };
@@ -765,9 +769,9 @@ LOOT.push(
     act: (it, d, a) => {
       if (a === 'skip') return { msg: T('Билет просрочился. Кто‑то купит это на витрине ломбарда.', 'Квиток прострочився. Хтось купить це на вітрині ломбарду.', 'The ticket expired. Someone will buy it in the shop window.'), cls: '' };
       if (!spend(d.fee, 'other', T('Выкуп из ломбарда', 'Викуп із ломбарду', 'Pawn redemption'))) return short(d.fee);
-      const o = { cats: ['watches', 'jewelry', 'electronics', 'instruments'], minVal: d.fee * 1.3, maxVal: d.fee * 3, cond: 70 };
-      const x = d.fake ? gift(d.seed, { ...o, fakeRate: 1 }, d.fee) : giftWorth(d.seed, o, d.fee * 1.3, d.fee);
-      return d.fake ? bad(T(`Выкупили ${name(x)}… а дома лупа показала: подделка. Ломбард тоже не заметил.`, `Викупили ${name(x)}… а вдома лупа показала: підробка. Ломбард теж не помітив.`, `You redeemed ${name(x)}… then the loupe at home said: fake. The pawnshop missed it too.`)) : ok(T(`Выкуплено: ${name(x)} — стоит заметно больше залога. В инвентаре.`, `Викуплено: ${name(x)} — коштує помітно більше застави. В інвентарі.`, `Redeemed: ${name(x)} — worth well over the loan. In your inventory.`));
+      const o = { cats: ['watches', 'jewelry', 'electronics', 'instruments'], cond: 70 };
+      const x = d.fake ? gift(d.seed, { ...o, minVal: d.fee, maxVal: d.fee * 1.3, fakeRate: 1 }, d.fee) : giftWorth(d.seed, o, d.fee * 1.05, d.fee * 1.2, d.fee);
+      return d.fake ? bad(T(`Выкупили ${name(x)}… а дома лупа показала: подделка. Ломбард тоже не заметил.`, `Викупили ${name(x)}… а вдома лупа показала: підробка. Ломбард теж не помітив.`, `You redeemed ${name(x)}… then the loupe at home said: fake. The pawnshop missed it too.`)) : ok(T(`Выкуплено: ${name(x)} — стоит немного больше залога. В инвентаре.`, `Викуплено: ${name(x)} — коштує трохи більше застави. В інвентарі.`, `Redeemed: ${name(x)} — worth a bit more than the loan. In your inventory.`));
     } },
   { key: 'preorder', kinds: ['phone', 'laptop', 'tablet'], p: 0.025, ic: '📦',
     roll: (r) => ({ seed: r.int(1, 1e9), usd: Math.round(r.float(30, 120)), caught: r.chance(0.45), fine: Math.round(r.float(150, 450)), code: r.int(1000, 9999) }),
@@ -806,7 +810,7 @@ LOOT.push(
       if (a === 'skip') return { msg: T('Пропустили. Через неделю коллекцию продали на аукционе втрое дороже.', 'Пропустили. За тиждень колекцію продали на аукціоні втричі дорожче.', 'Skipped. A week later it went for triple at an auction.'), cls: '' };
       if (!spend(d.usd, 'other', T('Покупка коллекции', 'Купівля колекції', 'Bought a collection'))) return short(d.usd);
       const cats = ['cards', 'comics', 'collectibles', 'toys'];
-      const xs = [giftWorth(d.seed, { cats, minVal: d.usd * 0.7, maxVal: d.usd * 1.8, cond: 70 }, d.usd * 0.75, Math.round(d.usd / 2)), giftWorth(d.seed + 7, { cats, minVal: d.usd * 0.5, maxVal: d.usd * 1.4, cond: 70 }, d.usd * 0.55, Math.round(d.usd / 2))];
+      const xs = [giftWorth(d.seed, { cats, cond: 70 }, d.usd * 0.53, d.usd * 0.6, Math.round(d.usd / 2)), giftWorth(d.seed + 7, { cats, cond: 70 }, d.usd * 0.53, d.usd * 0.6, Math.round(d.usd / 2))];
       return ok(T(`Сделка в подъезде. В инвентаре: ${xs.map(name).join(', ')}.`, `Угода в підʼїзді. В інвентарі: ${xs.map(name).join(', ')}.`, `Deal done on the stairs. In your inventory: ${xs.map(name).join(', ')}.`));
     } },
   { key: 'minefarm', kinds: ['laptop', 'hdd', 'usb'], p: 0.03, ic: '⛏',
@@ -816,9 +820,9 @@ LOOT.push(
     act: (it, d, a) => {
       if (a === 'skip') return { msg: T('Разумно. Хотя…', 'Розумно. Хоча…', 'Sensible. Although…'), cls: '' };
       if (!spend(d.fee, 'other', T('Видеокарта с фермы', 'Відеокарта з ферми', 'A GPU from a mining farm'))) return short(d.fee);
-      const gp = GPUS(), fit = gp.filter((m) => modelValue(m) >= d.fee * 1.4 && modelValue(m) <= d.fee * 2.8);
-      const m = (fit.length ? fit : gp)[d.seed % (fit.length || gp.length)];
-      const x = giftWorth(d.seed, { model: m.id, cond: d.worn ? 0 : 85, worn: d.worn }, d.fee * (d.worn ? 1.1 : 1.3), d.fee);
+      // a worn mining card is worth less than its model, so it comes from a pricier model line
+      const gp = GPUS(), k0 = d.worn ? 1.35 : 1.0, fit = gp.filter((m) => modelValue(m) >= d.fee * k0 && modelValue(m) <= d.fee * (k0 + 0.8));
+      const x = giftWorth(d.seed, { models: fit.length ? fit : gp, cond: d.worn ? 0 : 85, worn: d.worn, minVal: 0, maxVal: 1e9 }, d.fee * 1.03, d.fee * 1.2, d.fee);
       if (d.worn) { return ok(T(`${name(x)} — после двух лет майнинга: вентиляторы шумят, но работает. В инвентаре.`, `${name(x)} — після двох років майнінгу: вентилятори шумлять, але працює. В інвентарі.`, `${name(x)} — two years of mining: loud fans, still works. In your inventory.`)); }
       return ok(T(`${name(x)} почти как новая. В инвентаре.`, `${name(x)} майже як нова. В інвентарі.`, `${name(x)}, almost like new. In your inventory.`));
     } },
@@ -838,7 +842,7 @@ LOOT.push(
     act: (it, d, a) => {
       if (a === 'family') { pay(d.usd, T('Семья: благодарность', 'Родина: подяка', 'The family’s thanks')); addXP(30); stat('goodDeeds'); return ok(T(`Внук хотел тайком продать фамильную вещь. Семья благодарна: +${fmt(d.usd)}`, `Онук хотів потай продати родинну річ. Родина вдячна: +${fmt(d.usd)}`, `The grandson meant to sell an heirloom behind their backs. The family thanks you: +${fmt(d.usd)}`)); }
       if (!spend(d.usd * 2, 'other', T('Покупка у внука', 'Купівля в онука', 'Bought from the grandson'))) return short(d.usd * 2);
-      const x = giftWorth(d.seed, { cats: ['antiques', 'watches', 'art'], minVal: d.usd * 2.6, maxVal: d.usd * 6, cond: 70 }, d.usd * 2.6, d.usd * 2);
+      const x = giftWorth(d.seed, { cats: ['antiques', 'watches', 'art'], cond: 70 }, d.usd * 2 * 1.05, d.usd * 2 * 1.2, d.usd * 2);
       return ok(T(`Внук нервничал и торопился. ${name(x)} — в инвентаре. Бабушке не говорите.`, `Онук нервував і поспішав. ${name(x)} — в інвентарі. Бабусі не кажіть.`, `The grandson was nervous and in a hurry. ${name(x)} is in your inventory. Don’t tell grandma.`));
     } },
   { key: 'raffle', kinds: ['phone'], p: 0.03, ic: '👟',
@@ -846,10 +850,10 @@ LOOT.push(
     file: (d) => [T('Выигрыш_в_раффле.png', 'Виграш_у_раффлі.png', 'Raffle_win.png'), 'photo', T(`Скрин: «Поздравляем! Вы выиграли право купить лимитированные кроссовки по ретейлу — ${fmt(d.fee)}». Оплатить можно ещё сегодня.`, `Скрин: «Вітаємо! Ви виграли право купити лімітовані кросівки за ретейлом — ${fmt(d.fee)}». Оплатити можна ще сьогодні.`, `Screenshot: “Congrats! You won the right to buy limited sneakers at retail — ${fmt(d.fee)}.” Payable today.`)],
     acts: (d) => [['buy', T(`👟 Оплатить по ретейлу · ${fmt(d.fee)}`, `👟 Оплатити за ретейлом · ${fmt(d.fee)}`, `👟 Pay retail · ${fmt(d.fee)}`)], ['skip', T('🤷 Пропустить', '🤷 Пропустити', '🤷 Skip')]],
     act: (it, d, a) => {
-      if (a === 'skip') return { msg: T('Пропустили. Ресейл этой пары — втрое дороже. Ну и ладно.', 'Пропустили. Ресейл цієї пари — утричі дорожче. Ну й гаразд.', 'Skipped. That pair resells for triple. Oh well.'), cls: '' };
+      if (a === 'skip') return { msg: T('Пропустили. Ресейл этой пары — чуть дороже. Ну и ладно.', 'Пропустили. Ресейл цієї пари — трохи дорожче. Ну й гаразд.', 'Skipped. That pair resells for a bit more. Oh well.'), cls: '' };
       if (!spend(d.fee, 'other', T('Кроссовки по ретейлу', 'Кросівки за ретейлом', 'Sneakers at retail'))) return short(d.fee);
-      const x = giftWorth(d.seed, { cats: ['sneakers'], minVal: d.fee * 1.5, cond: 100 }, d.fee * 1.4, d.fee); x.box = true;
-      return ok(T(`Курьер привёз ${name(x)} — новые, в коробке. Ресейл — заметно выше.`, `Курʼєр привіз ${name(x)} — нові, у коробці. Ресейл — помітно вищий.`, `The courier brought ${name(x)} — new, boxed. Resale is well above retail.`));
+      const x = giftWorth(d.seed, { cats: ['sneakers'], cond: 100 }, d.fee * 1.08, d.fee * 1.2, d.fee); x.box = true;
+      return ok(T(`Курьер привёз ${name(x)} — новые, в коробке. Ресейл — чуть выше.`, `Курʼєр привіз ${name(x)} — нові, у коробці. Ресейл — трохи вищий.`, `The courier brought ${name(x)} — new, boxed. Resale is a little above retail.`));
     } },
 );
 

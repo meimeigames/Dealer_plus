@@ -90,6 +90,8 @@ function migrate(s) {
   if (Array.isArray(s.installed) && s.installed.includes('supplier') && !s.installed.includes('ymarket')) s.installed.push('ymarket');
   // the Leaderboard is a home‑screen app for everyone (older saves only reached it from Settings)
   if (Array.isArray(s.installed) && !s.installed.includes('rating')) s.installed.push('rating');
+  // the Freebies app is gone (dumpsters and the flea market are on the city map)
+  if (Array.isArray(s.installed)) s.installed = s.installed.filter((x) => x !== 'free');
   // one game day became 24 real hours (v2 of the clock): pending waits from the old faster clock are squeezed the
   // same way new ones are (what they lasted on the 2‑hour day, at most 20 min), the speed setting is gone
   if ((s.clockV || 0) < 2 && typeof s.t === 'number') {

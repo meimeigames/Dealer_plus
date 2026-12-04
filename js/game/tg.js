@@ -122,6 +122,7 @@ export function buyPost(p, mode) {
 // stolen goods: the police come for them
 export function tgTick() {
   const s = G.s, st = s.tg;
+  if (st) ghostTick();
   if (!st?.police?.length) return;
   const due = st.police.filter((x) => x.at <= s.t);
   if (!due.length) return;
@@ -198,6 +199,41 @@ export function dmSay(dm, me, tx, o = {}) {
   if (!me && !o.silent) dm.unread = (dm.unread || 0) + 1;
 }
 export const dmList = () => Object.values(tgState().dms || {}).sort((a, b) => b.at - a.at);
+
+// ---------------------------------------------------------------- mute / archive / delete (keys: 'ch_<id>' or 'dm_<id>')
+export const chatMuted = (key) => !!tgState().muted?.[key];
+export const chatArchived = (key) => !!tgState().arch?.[key];
+export function toggleMute(key) { const st = tgState(); st.muted ||= {}; if (st.muted[key]) delete st.muted[key]; else st.muted[key] = 1; emit('tg'); return !!st.muted[key]; }
+export function toggleArchive(key) { const st = tgState(); st.arch ||= {}; if (st.arch[key]) delete st.arch[key]; else st.arch[key] = 1; emit('tg'); return !!st.arch[key]; }
+// a Telega notification that respects the app switch and a muted chat (the message still lands, just silently)
+export function tgNotify(key, title, text, o = {}) { const st = tgState(); notify('tg', title, text, { ...o, silent: o.silent || st.mute || chatMuted(key) }); }
+const WHY = [
+  ['Ты зачем чат удалил? 😐', 'Ти навіщо чат видалив? 😐', 'Why did you delete our chat? 😐'],
+  ['Э, а куда переписка делась? Мы же договаривались', 'Е, а куди листування поділося? Ми ж домовлялися', 'Hey, where did our chat go? We had a deal'],
+  ['Удалил чат — значит, не интересно?', 'Видалив чат — отже, не цікаво?', 'Deleted the chat — so not interested?'],
+  ['Не понял, почему чат пропал. Всё в силе?', 'Не зрозумів, чому чат зник. Усе в силі?', 'Not sure why the chat vanished. Still on?'],
+];
+export function deleteDm(id) {
+  const st = tgState(), d = st.dms?.[id]; if (!d) return false;
+  delete st.dms[id];
+  if (st.muted) delete st.muted['dm_' + id];
+  if (st.arch) delete st.arch['dm_' + id];
+  // rarely the other side notices and writes again
+  if (Math.random() < 0.12) (st.ghosts ||= []).push({ id, who: d.who, handle: d.handle, role: d.role, deal: d.deal, ch: d.ch, at: G.s.t + Math.floor(Math.random() * 13) + 3 });
+  emit('tg'); return true;
+}
+function ghostTick() {
+  const st = tgState(); if (!st.ghosts?.length) return;
+  const due = st.ghosts.filter((g) => g.at <= G.s.t); if (!due.length) return;
+  st.ghosts = st.ghosts.filter((g) => g.at > G.s.t);
+  for (const g of due) {
+    const dm = openDm(g.id, g.who, g.handle, { role: g.role, deal: g.deal, ch: g.ch });
+    const w = WHY[Math.floor(Math.random() * WHY.length)];
+    dmSay(dm, false, T(w[0], w[1], w[2]));
+    tgNotify('dm_' + g.id, g.who, T(w[0], w[1], w[2]), { go: ['tg', 'dm', { id: g.id }] });
+  }
+  emit('tg');
+}
 
 // ---------------------------------------------------------------- selling through a channel admin
 // Write to the admin → pick a thing → they name their share and a price → haggle the share once → the post goes
@@ -293,7 +329,7 @@ export function tgDealsTick() {
     d.st = 'buyer';
     const dm = openDm('buy_' + d.id, name, d.buyer.handle, { role: 'buyer', deal: d.id, ch: d.ch });
     dmSay(dm, false, T(`Привет! По посту в «${chName(CHANNELS.find((x) => x.id === d.ch))}»: ${d.title}. Беру за ${fmt(offer)}. Встретимся сегодня?`, `Привіт! По посту в «${chName(CHANNELS.find((x) => x.id === d.ch))}»: ${d.title}. Беру за ${fmt(offer)}. Зустрінемося сьогодні?`, `Hi! About the post in “${chName(CHANNELS.find((x) => x.id === d.ch))}”: ${d.title}. I’ll take it for ${fmt(offer)}. Meet today?`), { deal: d.id });
-    notify('tg', name, T(`Готов купить «${d.title}» за ${fmt(offer)}`, `Готовий купити «${d.title}» за ${fmt(offer)}`, `Wants “${d.title}” for ${fmt(offer)}`), { go: ['tg', 'dm', { id: dm.id }], silent: !!tgState().mute });
+    tgNotify('dm_buy_' + d.id, name, T(`Готов купить «${d.title}» за ${fmt(offer)}`, `Готовий купити «${d.title}» за ${fmt(offer)}`, `Wants “${d.title}” for ${fmt(offer)}`), { go: ['tg', 'dm', { id: dm.id }], silent: !!tgState().mute });
     emit('tg');
   }
 }

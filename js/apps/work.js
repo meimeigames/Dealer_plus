@@ -130,17 +130,47 @@ function freeItem(p) {
     <div class="card"><div class="row between"><span>👥 ${T('Желающих', 'Охочих', 'Takers')}</span><b>${g.claimers}</b></div><div class="row between"><span>⏳ ${T('Разберут через', 'Розберуть через', 'Gone in')}</span><b><span data-cd="${g.until}"></span></b></div></div>${tags(g.item)}
     <button class="btn block mt" data-a="claim" data-v="${g.id}">${T('Забрать', 'Забрати', 'Grab it')} ⚡−6</button>`;
 }
+// dumpsters (on the city map): two dives, then the bins are picked clean for a while
+const DIVES = 2, DUMP_PAUSE = 15;
+const dumpState = () => { const s = G.s; s.dump ||= { n: 0, until: 0 }; if (s.dump.until && s.dump.until <= s.t) { s.dump.n = 0; s.dump.until = 0; } return s.dump; };
+export function dumpCard() {
+  const s = G.s, d = dumpState();
+  const can = !d.until;
+  return `<div class="card hl"><div class="row"><div style="font-size:34px">🗑️</div><div class="grow"><h3>${T('Порыться в мусорке', 'Покопатися в смітнику', 'Dumpster dive')}</h3><div class="d">${T(`Иногда люди выбрасывают ценное, но чаще — ничего. ${DIVES} захода, потом ${DUMP_PAUSE} минут ждать, пока подвезут новый мусор.`, `Іноді люди викидають цінне, але частіше — нічого. ${DIVES} заходи, потім ${DUMP_PAUSE} хвилин чекати, поки підвезуть нове сміття.`, `Sometimes people toss valuables, more often nothing. ${DIVES} dives, then wait ${DUMP_PAUSE} minutes for fresh trash.`)}</div><div class="small m">${T('Заходов осталось', 'Заходів лишилось', 'Dives left')}: <b>${can ? DIVES - d.n : 0}</b></div></div></div>${can ? `<button class="btn block mt" data-a="dig">${T('Искать', 'Шукати', 'Search')}</button>` : `<button class="btn dark block mt dis">${T('Снова через', 'Знову через', 'Again in')} <span data-cd="${d.until}" data-fmt="long"></span></button>`}</div>`;
+}
 function freeMain() {
   const s = G.s;
   const f = freeFeed();
-  const can = (s.dumpAt || 0) <= s.t;
-  return `<div class="card hl"><div class="row"><div style="font-size:34px">🗑️</div><div class="grow"><h3>${T('Порыться в мусорке', 'Покопатися в смітнику', 'Dumpster dive')}</h3><div class="d">${T('Иногда люди выбрасывают ценное. Энергия −8.', 'Іноді люди викидають цінне. Енергія −8.', 'People toss valuables sometimes. Energy −8.')}</div></div></div>${can ? `<button class="btn block mt" data-a="dig">${T('Искать', 'Шукати', 'Search')}</button>` : `<button class="btn dark block mt dis">${T('Снова через', 'Знову через', 'Again in')} <span data-cd="${s.dumpAt}" data-fmt="long"></span></button>`}</div>
+  return dumpCard() + `
     <div class="row between"><h2 class="sec">${T('Отдам даром', 'Віддам безкоштовно', 'Free to take')}</h2><span class="small m">⟳ <span data-cd="${f.refreshAt}"></span></span></div>
     <p class="small m">${T('Почти всё здесь — дешёвый хлам. Ценное появляется редко, его разбирают за минуты, а часть «подарков» — развод.', 'Майже все тут — дешевий мотлох. Цінне зʼявляється рідко, його розбирають за хвилини, а частина «подарунків» — розвод.', 'Almost everything here is cheap junk. Valuables are rare, gone in minutes, and some “gifts” are scams.')}</p>
     ${f.items.filter((g) => !g.taken).map((g) => freeCard(g)).join('') || empty('gift', T('Всё разобрали', 'Усе розібрали', 'All taken'), T('Новые объявления скоро появятся.', 'Нові оголошення скоро зʼявляться.', 'New ones soon.'))}`;
 }
+export async function digDumpster() {
+  const s = G.s;
+  const d = dumpState(); if (d.until) return toast(T('Мусорки уже перерыли — подождите', 'Смітники вже перерили — зачекайте', 'The bins are picked clean — wait a bit'), 'r');
+  if (!hasEnergy(8)) return toast(T('Нет сил', 'Немає сил', 'Too tired'), 'r');
+  useEnergy(8);
+  d.n++; if (d.n >= DIVES) d.until = s.t + DUMP_PAUSE;
+  const r = await playMini('dig', { title: T('Мусорка', 'Смітник', 'Dumpster'), pass: 0.4 });
+  if (r.quit) return;
+  let bonus = 0;
+  if (Math.random() < 0.18) {
+    // a locked toolbox / suitcase in the trash: pick the lock for a better find
+    const lp = Math.random() < 0.5
+      ? await playMini('codelock', { title: T('Кодовый ящик в мусорке', 'Кодова скриня у смітнику', 'A combination box in the trash'), digits: 3, tries: 6, pass: 1 })
+      : await playMini('lockpick', { title: T('Запертый ящик в мусорке', 'Замкнена скриня у смітнику', 'A locked box in the trash'), pins: 3, pass: 1 });
+    if (!lp.quit && lp.score >= 1) bonus = 0.35;
+  }
+  const loot = dumpsterLoot(Math.min(1, r.score + bonus));
+  let got = 0;
+  for (const it of loot) if (canStore(it)) { addItem(it, 0, 'dump'); got++; }
+  stat('dumpster'); stat('freebies', got); addXP(4);
+  toast(got ? T(`Нашли: ${loot.map((i) => itemTitle(i)).join(', ')}`, `Знайшли: ${loot.map((i) => itemTitle(i)).join(', ')}`, `Found: ${loot.map((i) => itemTitle(i)).join(', ')}`) : T('Ничего полезного', 'Нічого корисного', 'Nothing useful'), got ? 'g' : '');
+  rerender();
+}
 export const freeApp = {
-  id: 'free', glyph: 'gift', lvl: 1,
+  id: 'free', glyph: 'gift', lvl: 1, hidden: true, // the app is gone: dumpsters are on the city map
   name: ['Даром', 'Даром', 'Freebies'], colors: ['#2ec27e', '#0f7a4a'],
   badge: () => 0,
   views: { main: freeMain, fitem: freeItem },
@@ -171,27 +201,6 @@ export const freeApp = {
       else toast(T('Опередили…', 'Випередили…', 'Someone was faster…'), 'r');
       rerender();
     },
-    dig: async () => {
-      const s = G.s;
-      if (!hasEnergy(8)) return toast(T('Нет сил', 'Немає сил', 'Too tired'), 'r');
-      useEnergy(8);
-      s.dumpAt = s.t + wt(60);
-      const r = await playMini('dig', { title: T('Мусорка', 'Смітник', 'Dumpster'), pass: 0.4 });
-      if (r.quit) return;
-      let bonus = 0;
-      if (Math.random() < 0.18) {
-        // a locked toolbox / suitcase in the trash: pick the lock for a better find
-        const lp = Math.random() < 0.5
-          ? await playMini('codelock', { title: T('Кодовый ящик в мусорке', 'Кодова скриня у смітнику', 'A combination box in the trash'), digits: 3, tries: 6, pass: 1 })
-          : await playMini('lockpick', { title: T('Запертый ящик в мусорке', 'Замкнена скриня у смітнику', 'A locked box in the trash'), pins: 3, pass: 1 });
-        if (!lp.quit && lp.score >= 1) bonus = 0.35;
-      }
-      const loot = dumpsterLoot(Math.min(1, r.score + bonus));
-      let got = 0;
-      for (const it of loot) if (canStore(it)) { addItem(it, 0, 'dump'); got++; }
-      stat('dumpster'); stat('freebies', got); addXP(4);
-      toast(got ? T(`Нашли: ${loot.map((i) => itemTitle(i)).join(', ')}`, `Знайшли: ${loot.map((i) => itemTitle(i)).join(', ')}`, `Found: ${loot.map((i) => itemTitle(i)).join(', ')}`) : T('Ничего полезного', 'Нічого корисного', 'Nothing useful'), got ? 'g' : '');
-      rerender();
-    },
+    dig: () => digDumpster(),
   },
 };

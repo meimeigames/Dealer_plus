@@ -19,7 +19,6 @@ export const APP_META = {
   market: M('trade', 'Главная доска объявлений: покупайте, продавайте, торгуйтесь.', 'Головна дошка оголошень: купуйте, продавайте, торгуйтеся.', 'The main classifieds: buy, sell, haggle.', { mb: 96, rating: 4.7 }),
   bank: M('money', 'Карта, переводы, кредиты, вклады и кредитный рейтинг.', 'Картка, перекази, кредити, вклади й кредитний рейтинг.', 'Card, transfers, loans, savings and credit score.', { mb: 120, rating: 4.9 }),
   jobs: M('work', 'Вакансии, собеседования и смены.', 'Вакансії, співбесіди та зміни.', 'Vacancies, interviews and shifts.', { mb: 58 }),
-  free: M('trade', 'Отдают даром, барахолки, свалки — первые деньги.', 'Віддають даром, барахолки, звалища — перші гроші.', 'Freebies, flea markets, dumps — your first money.', { mb: 22, rating: 4.3 }),
   delivery: M('service', 'Посылки: отправка и получение.', 'Посилки: відправлення та отримання.', 'Parcels: send and receive.', { mb: 64 }),
   repair: M('work', 'Мастерская: ремонт, запчасти, инструменты, грейдинг.', 'Майстерня: ремонт, запчастини, інструменти, грейдинг.', 'Workshop: repairs, parts, tools, grading.', { mb: 70 }),
   legit: M('work', 'Проверка подлинности брендовых вещей.', 'Перевірка справжності брендових речей.', 'Authenticate branded items.', { mb: 35, price: 1.99 }),
