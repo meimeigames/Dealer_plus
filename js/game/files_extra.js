@@ -14,6 +14,7 @@ import { fmt } from '../core/money.js';
 import { policeFine } from './crime.js';
 import { findApp } from './shadow.js';
 import { limitedSkins, unlockSkin } from './cardskins.js';
+import { moreContent } from './files_more.js';
 
 const pad = (n, k = 4) => String(n).padStart(k, '0');
 const sc = (e, ru, uk, en) => [e, ru, uk, en];
@@ -393,7 +394,7 @@ export function extraFiles(it, c) {
   const date = () => `${pad(r.int(1, 28), 2)}.${pad(r.int(1, 12), 2)}.${r.int(Math.max(1990, year - 3), Math.max(1990, year))}`;
   const f = (name, type, size, o = {}) => F(name, type, size, { date: date(), ...o });
   const add = (name, files) => { if (!files?.length) return; const ex = base.dirs.find((x) => x.name === name); if (ex) ex.files.push(...files); else dir(name, files); };
-  const M = makers({ ...c, r, f });
+  const M = { ...makers({ ...c, r, f }), ...MORE.makers({ ...c, r, f }) };
   const pool = POOLS[kind] || [];
   const [lo, hi] = COUNT[kind] || [0, 1];
   for (const k of r.sample(pool, Math.min(pool.length, r.int(lo, hi)))) { const [name, files] = M[k](); add(name, files); }
@@ -856,6 +857,11 @@ LOOT.push(
       return ok(T(`Курьер привёз ${name(x)} — новые, в коробке. Ресейл — чуть выше.`, `Курʼєр привіз ${name(x)} — нові, у коробці. Ресейл — трохи вищий.`, `The courier brought ${name(x)} — new, boxed. Resale is a little above retail.`));
     } },
 );
+
+// ~115 more kinds of folders and finds (files_more.js)
+const MORE = moreContent({ giftWorth, short, itemTitle });
+for (const [k, keys] of Object.entries(MORE.pools)) (POOLS[k] ||= []).push(...keys);
+LOOT.push(...MORE.loot);
 
 // the lookup by key covers every find above (built last, so later LOOT.push blocks are included)
 for (const x of LOOT) LOOT_BY[x.key] ||= x;
