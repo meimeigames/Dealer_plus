@@ -5,7 +5,8 @@ import { G, emit } from '../core/state.js';
 import { T, L, clockDur, fmtDate } from '../core/i18n.js';
 import { esc, clamp, $ } from '../core/util.js';
 import { fmt } from '../core/money.js';
-import { netWorth } from '../game/player.js';
+import { netWorth, xpNeed } from '../game/player.js';
+import { noNeeds, restPts, restWait } from '../game/needs.js';
 import { isInstalled, isSystem, vpnActive, dlProgress, dlLeftSec } from '../game/phone.js';
 import { APP_META } from '../data/appmeta.js';
 import { feedFor } from '../game/market.js';
@@ -23,6 +24,17 @@ const CELLS = { s: 4, m: 8, l: 16 };
 export const HOME = { edit: false, page: 0 };
 
 const W = (name, sizes, app, render) => ({ name, sizes, app, render });
+export const widgetName = (def) => L(typeof def.name === 'function' ? def.name() : def.name);
+// with food & energy switched off the status widget turns into a level widget: a ring of XP around the level
+function levelWidget(sz) {
+  const s = G.s, need = xpNeed(s.level), p = clamp(s.xp / need, 0, 1);
+  const rp = Math.round(restPts()), rw = restWait(100);
+  const ring = `<div class="wlv-ring" style="--p:${Math.round(p * 360)}deg"><div><b>${s.level}</b><small>${T('ур.', 'рів.', 'lvl')}</small></div></div>`;
+  const rest = rp < 100 ? `<small class="wlv-rest">💨 ${T('силы', 'сили', 'strength')} ${rp}% · ${Math.floor(rw / 60)}:${String(rw % 60).padStart(2, '0')}</small>` : `<small class="wlv-rest ok">💪 ${T('полон сил', 'повний сил', 'full of strength')}</small>`;
+  if (sz === 's') return `<div class="wlv s">${ring}<small class="wlv-xp">${Math.round(p * 100)}% · ${T('до', 'до', 'to')} ${s.level + 1}</small></div>`;
+  return `<div class="wlv m">${ring}<div class="wlv-info"><b>${esc(s.player.name)}</b><small>${T('Опыт', 'Досвід', 'XP')} ${fmtN(s.xp)} / ${fmtN(need)}</small><div class="bar"><i style="width:${Math.round(p * 100)}%;background:linear-gradient(90deg,var(--acc2),var(--acc))"></i></div><small>${T('Ещё', 'Ще', 'Another')} ${fmtN(Math.max(0, need - s.xp))} XP ${T('до уровня', 'до рівня', 'to level')} ${s.level + 1}</small>${rest}</div></div>`;
+}
+const fmtN = (n) => Math.round(n).toLocaleString('ru-RU');
 export const WIDGETS = {
   clock: W(['Часы', 'Годинник', 'Clock'], ['s', 'm'], null, (sz) => {
     const s = G.s;
@@ -33,8 +45,9 @@ export const WIDGETS = {
     const lines = G.s.log.slice(-n).map((l) => `<div class="tl"><span class="tg">[${esc(l.tag)}]</span> ${esc(l.text)}</div>`).join('') || `<div class="tl">&gt; ${T('система готова', 'система готова', 'system ready')}</div>`;
     return `${lines}<div class="tl">&gt; <span class="cur"></span></div>`;
   }),
-  needs: W(['Состояние', 'Стан', 'Status'], ['s', 'm'], 'profile', (sz) => {
+  needs: W(() => (noNeeds() ? ['Уровень', 'Рівень', 'Level'] : ['Состояние', 'Стан', 'Status']), ['s', 'm'], 'profile', (sz) => {
     const s = G.s;
+    if (noNeeds()) return levelWidget(sz);
     const lvlP = Math.round((s.xp / (60 * Math.pow(s.level, 1.75))) * 100);
     const row = (ic, label, v, live, col) => `<div class="wn"><span>${ic}${sz === 'm' ? ' ' + label : ''}</span><b ${live ? `data-live="${live}"` : ''}>${v}</b><div class="bar"><i ${live ? `data-live="${live}bar"` : ''} style="width:${clamp(+v || 0, 0, 100)}%;background:${col}"></i></div></div>`;
     return row('⚡', T('Энергия', 'Енергія', 'Energy'), Math.round(s.energy), 'energy', s.energy < 25 ? 'var(--red)' : 'var(--acc)') + row('🍔', T('Сытость', 'Ситість', 'Food'), Math.round(s.food), 'food', s.food < 25 ? 'var(--red)' : 'var(--yel)') + `<div class="wn"><span>★${sz === 'm' ? ' ' + T('Уровень', 'Рівень', 'Level') : ''}</span><b>${s.level}</b><div class="bar"><i style="width:${lvlP}%;background:var(--acc2)"></i></div></div>`;
@@ -139,7 +152,7 @@ function widgetHTML(w) {
   let inner = '';
   try { inner = def.render(w.size); } catch (e) { console.error('widget', w.k, e); }
   const open = def.app && !HOME.edit ? `data-a="open" data-v="${def.app}"` : '';
-  return `<div class="wdg wdg-${w.k} ${w.size}" data-key="${w.id}" data-hk="w:${w.id}" ${open}>${HOME.edit ? `<button class="wx" data-a="homeDelW" data-v="${w.id}">−</button>` : ''}<div class="wbody">${inner}</div><div class="wname">${esc(L(def.name))}</div></div>`;
+  return `<div class="wdg wdg-${w.k} ${w.size}" data-key="${w.id}" data-hk="w:${w.id}" ${open}>${HOME.edit ? `<button class="wx" data-a="homeDelW" data-v="${w.id}">−</button>` : ''}<div class="wbody">${inner}</div><div class="wname">${esc(widgetName(def))}</div></div>`;
 }
 const appIcon = (id, dock) => (G.s.dl?.[id] && !isInstalled(id) ? dlIcon(id) : iconHTML(UI.apps[id], dock, HOME.edit && !isSystem(id)).replace('<button class="ic', `<button data-hk="a:${id}" class="ic`));
 // an app that is still downloading: greyed icon, a filling ring, «Загрузка…» (tap → its page in the App Store)
@@ -499,9 +512,20 @@ export const homeActions = {
     G.s.home.wall = v; renderHomeScreen();
   },
   homeAddW: async () => {
-    const list = Object.entries(WIDGETS).filter(([k]) => widgetAvailable(k));
+    // a gallery like on a real phone: every widget drawn live, in each of its sizes, over your wallpaper
+    const all = Object.entries(WIDGETS);
+    const list = all.filter(([k]) => widgetAvailable(k)), locked = all.filter(([k]) => !widgetAvailable(k));
     const SZ = { s: T('Малый', 'Малий', 'Small'), m: T('Средний', 'Середній', 'Medium'), l: T('Большой', 'Великий', 'Large') };
-    const v = await sheet(`<h2>${T('Добавить виджет', 'Додати віджет', 'Add a widget')}</h2><p class="p">${T('Виджеты приложений появляются после их установки. После добавления его можно перетащить.', 'Віджети застосунків зʼявляються після їх встановлення. Після додавання його можна перетягнути.', 'App widgets appear once the app is installed. Drag it anywhere after adding.')}</p><div class="wgal">${list.map(([k, d]) => `<div class="card"><b>${esc(L(d.name))}</b><div class="btns">${d.sizes.map((sz) => `<button class="btn xs dark" data-a="resolve" data-v="${k}:${sz}">${SZ[sz]}</button>`).join('')}</div></div>`).join('')}</div>`);
+    const appOf = (d) => (d.app && UI.apps[d.app] ? UI.apps[d.app] : null);
+    const head = (d) => { const a = appOf(d); if (!a) return '<div class="wg-ic sys">🧩</div>'; const [c1, c2] = appColors(a); return `<div class="wg-ic" style="--a:${c1};--b:${c2}">${icon(a.glyph)}</div>`; };
+    const prev = (k, sz) => {
+      const def = WIDGETS[k]; let inner = '';
+      try { inner = def.render(sz); } catch (e) { console.error('widget', k, e); }
+      return `<div class="wgp-item"><div class="wgp ${sz}"><div class="wdg wdg-${k} ${sz}"><div class="wbody">${inner}</div><div class="wname">${esc(widgetName(def))}</div></div></div><button class="btn xs" data-a="resolve" data-v="${k}:${sz}">＋ ${SZ[sz]}</button></div>`;
+    };
+    const v = await sheet(`<h2>${T('Виджеты', 'Віджети', 'Widgets')}</h2><p class="p">${T('Так виджет будет выглядеть на экране. Листайте вбок — разные размеры. После добавления его можно перетащить.', 'Так віджет виглядатиме на екрані. Гортайте вбік — різні розміри. Після додавання його можна перетягнути.', 'This is how it will look on your screen. Swipe sideways for sizes. Drag it anywhere after adding.')}</p>
+      <div class="wgal2">${list.map(([k, d]) => `<section class="wg-sec"><div class="wg-head">${head(d)}<div class="grow"><b>${esc(widgetName(d))}</b><small>${esc(appOf(d) ? appName(appOf(d)) : T('Система', 'Система', 'System'))} · ${d.sizes.map((x) => SZ[x]).join(' / ')}</small></div></div><div class="wg-row" style="background:${esc(wallCss())}">${d.sizes.map((sz) => prev(k, sz)).join('')}</div></section>`).join('')}
+      ${locked.length ? `<h3 class="sub">${T('Появятся после установки приложения', 'Зʼявляться після встановлення застосунку', 'Appear once the app is installed')}</h3><div class="wg-locked">${locked.map(([, d]) => `<span>🔒 ${esc(widgetName(d))}${appOf(d) ? ` · ${esc(appName(appOf(d)))}` : ''}</span>`).join('')}</div>` : ''}</div>`);
     if (!v) return;
     const [k, size] = v.split(':');
     G.s.home.widgets.push({ id: 'w' + Date.now().toString(36), k, size, page: HOME.page, app: WIDGETS[k].app });

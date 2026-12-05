@@ -14,7 +14,7 @@ import { getItem, canStore, stat, upLevel } from '../game/player.js';
 import { LUXURY_CATS } from '../data/catalog.js';
 import { sfx } from '../ui/sfx.js';
 import { DISGUISES, boxInfo } from '../game/banned.js';
-import { useEnergy, hasEnergy } from '../game/needs.js';
+import { useEnergy, hasEnergy, tiredMsg } from '../game/needs.js';
 import { atHome, isAt } from '../game/city.js';
 
 export const region = () => countryOf(G.s.player.city);
@@ -32,7 +32,7 @@ export async function buyFlow(l, price = l.price) {
     { v: 'delivery', label: T(`Доставка: ${fmt(price + fee)}`, `Доставка: ${fmt(price + fee)}`, `Delivery: ${fmt(price + fee)}`), sub: `≈ ${dur(eta)}`, cls: 'dark' },
   ], `${esc(itemTitle(l.item))}`);
   if (!v) return false;
-  if (v === 'pickup' && !hasEnergy(pi.energy)) { toast(T('Нет сил идти — поешьте или поспите', 'Немає сил іти — поїжте або поспіть', 'Too tired — eat or sleep'), 'r'); return false; }
+  if (v === 'pickup' && !hasEnergy(pi.energy)) { toast(tiredMsg(pi.energy), 'r'); return false; }
   const r = buyListing(l, v, price);
   if (!r.ok) { toast(r.msg, 'r'); sfx('err'); return false; }
   sfx('cash');
@@ -109,7 +109,9 @@ export async function sellFlow(itemId) {
   if (how === 'pro') {
     const r1 = await playMini('photo', { title: T('Фото для объявления', 'Фото для оголошення', 'Listing photos'), item: it, pass: 0.6 });
     const r2 = r1.quit ? { score: 0 } : await playMini('compose', { title: T('Текст объявления', 'Текст оголошення', 'Listing text'), pass: 0.6, rounds: 1 });
-    q = (r1.score || 0) * 0.65 + (r2.score || 0) * 0.35;
+    // sloppy work shows: blurry photos and a messy text make the ad worse than a quick snap (fewer buyers, lower offers)
+    q = r1.quit ? 0.1 : (r1.score || 0) * 0.65 + (r2.quit ? 0 : r2.score || 0) * 0.35;
+    if (q < 0.3) toast(T('Объявление вышло хуже быстрого: мутные фото и кривой текст — покупателей будет меньше', 'Оголошення вийшло гіршим за швидке: каламутні фото й кривий текст — покупців буде менше', 'The ad came out worse than a quick one: blurry photos and a messy text — fewer buyers'), 'r');
   }
   listItem(itemId, p, price, disclose, mask);
   const lst = G.s.listings.find((x) => x.itemId === itemId);

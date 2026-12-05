@@ -16,7 +16,7 @@ import { DISTRICTS } from '../game/market.js';
 import { playMini } from '../mini/engine.js';
 import { regName, regColors } from './common.js';
 import { sfx } from '../ui/sfx.js';
-import { useEnergy, hasEnergy } from '../game/needs.js';
+import { useEnergy, hasEnergy, tiredMsg } from '../game/needs.js';
 import { wt } from '../core/wait.js';
 import { atHome, isAt } from '../game/city.js';
 import { runExam } from './exam.js';
@@ -32,7 +32,7 @@ function jobMain() {
   const ready = canShift();
   return `<div class="hero"><div class="lbl">${esc(L(job.co))}</div><div class="big" style="font-size:28px">${job.icon} ${esc(L(job.n))}</div><div class="pills"><span>${esc(L(rank.n))}</span><span>${fmt(shiftPay(job))} / ${T('смена', 'зміна', 'shift')}</span><span>${esc(L(job.sched))}</span></div></div>
     <div class="card"><h3>${T('Смена', 'Зміна', 'Shift')}</h3><div class="d mb">${esc(L(job.d))}</div>
-      ${G.s.sick && G.s.sick.until > G.s.t && s.job.cur ? `<button class="btn block dis">🤢 ${T('С расстройством желудка на смену не выйти', 'З розладом шлунка на зміну не вийти', 'Too sick for a shift')}</button>` : ready ? `<button class="btn block" data-a="shift">${T('Начать смену', 'Почати зміну', 'Start shift')} ⚡−14</button>` : s.energy < 12 ? `<button class="btn block dis">${T('Нет сил — поешьте или поспите', 'Немає сил — поїжте або поспіть', 'Too tired — eat or sleep')}</button>` : `<button class="btn block dark dis">${T('Следующая смена через', 'Наступна зміна через', 'Next shift in')} <span data-cd="${s.job.next}" data-fmt="long"></span></button>`}
+      ${G.s.sick && G.s.sick.until > G.s.t && s.job.cur ? `<button class="btn block dis">🤢 ${T('С расстройством желудка на смену не выйти', 'З розладом шлунка на зміну не вийти', 'Too sick for a shift')}</button>` : ready ? `<button class="btn block" data-a="shift">${T('Начать смену', 'Почати зміну', 'Start shift')} ⚡−14</button>` : !hasEnergy(12) ? `<button class="btn block dis">${tiredMsg(12)}</button>` : `<button class="btn block dark dis">${T('Следующая смена через', 'Наступна зміна через', 'Next shift in')} <span data-cd="${s.job.next}" data-fmt="long"></span></button>`}
     </div>
     <div class="card"><h3>${T('Карьера', 'Карʼєра', 'Career')}</h3>${next ? `<div class="d">${T('До повышения', 'До підвищення', 'To promotion')} «${esc(L(next.n))}» (×${next.mult}): ${s.job.good}/${next.need} ${T('хороших смен', 'добрих змін', 'good shifts')}</div>${bar((s.job.good / next.need) * 100)}` : `<div class="d">${T('Максимальная должность', 'Максимальна посада', 'Top rank reached')}</div>`}
       <div class="small mt ${s.job.bad ? 'r' : 'm'}">${T('Плохих смен подряд', 'Поганих змін поспіль', 'Bad shifts in a row')}: ${s.job.bad}/3</div>
@@ -107,7 +107,7 @@ export const jobsApp = {
     },
     gig: async (id) => {
       const g = GIGS.find((x) => x.id === id);
-      if (!hasEnergy(10)) return toast(T('Нет сил', 'Немає сил', 'Too tired'), 'r');
+      if (!hasEnergy(10)) return toast(tiredMsg(10), 'r');
       const r = await playMini(g.game, { title: L(g.n) });
       if (r.quit) return;
       const pay = finishGig(g, r.score);
@@ -151,7 +151,7 @@ function freeMain() {
 export async function digDumpster() {
   const s = G.s;
   const d = dumpState(); if (d.until) return toast(T('Мусорки уже перерыли — подождите', 'Смітники вже перерили — зачекайте', 'The bins are picked clean — wait a bit'), 'r');
-  if (!hasEnergy(8)) return toast(T('Нет сил', 'Немає сил', 'Too tired'), 'r');
+  if (!hasEnergy(8)) return toast(tiredMsg(8), 'r');
   useEnergy(8);
   d.n++; if (d.n >= DIVES) d.until = s.t + DUMP_PAUSE;
   const r = await playMini('dig', { title: T('Мусорка', 'Смітник', 'Dumpster'), pass: 0.4 });
@@ -182,7 +182,7 @@ export const freeApp = {
       const s = G.s;
       const g = s.free.items.find((x) => x.id === id);
       if (!g || g.taken) return;
-      if (!hasEnergy(6)) return toast(T('Нет сил', 'Немає сил', 'Too tired'), 'r');
+      if (!hasEnergy(6)) return toast(tiredMsg(6), 'r');
       if (!canStore(g.item)) return toast(T('Нет места на складе', 'Немає місця на складі', 'No storage space'), 'r');
       // bait: "free, just pay delivery"
       if (g.bait) {

@@ -12,26 +12,41 @@ const hint = (t, sub = '') => `<div class="mhint">${t}${sub ? `<small>${sub}</sm
 
 // ---------------------------------------------------------------- PHOTO: shoot a listing photo in focus
 function photo(api, { item, shots = 3 }) {
-  let n = 0, sum = 0, t = 0;
+  // three different angles; after every click the camera saves and refocuses, and the sharp moment comes at an
+  // unpredictable time — so you can't fire three frames during one green flash. Blurry frames really hurt the ad.
+  let n = 0, t = 0, busy = 0, jitter = 0, sharp = 0, ph1 = rnd(0, 6), ph2 = rnd(0, 6), sp = rnd(1.8, 2.8);
+  const got = [];
+  const ANG = [T('спереди', 'спереду', 'front'), T('сбоку', 'збоку', 'side'), T('детали крупно', 'деталі крупно', 'close‑up')];
   const pic = item ? renderItem(item, { tilt: false, zoom: 1 }).svg : '<div style="font-size:120px;text-align:center">📦</div>';
-  api.body.innerHTML = hint(T('Ловите момент, когда кадр резкий и предмет в центре — тогда жмите затвор.', 'Ловіть момент, коли кадр різкий і предмет у центрі — тоді тисніть затвор.', 'Shoot when the frame is sharp and the item is centred.'), `${T('Кадр', 'Кадр', 'Shot')} <b class="sn">1</b>/${shots}`) + `<div class="mstage cam"><div class="vf"><div class="pic">${pic}</div><div class="grid"></div><div class="focus"></div></div><div class="fbar"><i></i></div></div><button class="btn block shutter" style="min-height:64px;font-size:22px">📸</button>`;
-  const picEl = api.body.querySelector('.pic'), bar = api.body.querySelector('.fbar i'), sn = api.body.querySelector('.sn');
-  api.setTime(14);
-  let sharp = 0;
+  api.body.innerHTML = hint(T('Жмите затвор, когда кадр резкий и предмет в центре. После снимка камера заново фокусируется — не торопитесь.', 'Тисніть затвор, коли кадр різкий і предмет у центрі. Після знімка камера знову фокусується — не поспішайте.', 'Shoot when the frame is sharp and centred. After each shot the camera refocuses — don’t rush.'), `${T('Кадр', 'Кадр', 'Shot')} <b class="sn">1</b>/${shots} · <span class="ang">${ANG[0]}</span>`) + `<div class="mstage cam"><div class="vf"><div class="pic">${pic}</div><div class="grid"></div><div class="focus"></div><div class="saving hidden">${T('Сохранение…', 'Збереження…', 'Saving…')}</div></div><div class="fbar"><i></i></div><div class="shots">${'<i></i>'.repeat(shots)}</div></div><button class="btn block shutter" style="min-height:64px;font-size:22px">📸</button>`;
+  const picEl = api.body.querySelector('.pic'), bar = api.body.querySelector('.fbar i'), sn = api.body.querySelector('.sn'), ang = api.body.querySelector('.ang'), sav = api.body.querySelector('.saving'), dots = api.body.querySelectorAll('.shots i');
+  api.setTime(20);
+  const pose = () => [`rotate(${[0, 14, -6][n % 3]}deg) scale(${[1, 0.92, 1.35][n % 3]})`, ANG[n % 3]];
   api.onTick((dt) => {
     t += dt;
-    sharp = (Math.sin(t * 2.3) * 0.5 + 0.5) * (Math.sin(t * 0.9 + 1) * 0.25 + 0.75);
-    const dx = Math.sin(t * 1.7) * 18 * (1 - sharp), dy = Math.cos(t * 1.3) * 12 * (1 - sharp);
-    picEl.style.filter = `blur(${((1 - sharp) * 6).toFixed(1)}px)`;
-    picEl.style.transform = `translate(${dx}px, ${dy}px)`;
+    if (busy > 0) { busy -= dt; sharp = 0.15; sav.classList.toggle('hidden', busy <= 0); }
+    else sharp = Math.pow(Math.sin(t * sp + ph1) * 0.5 + 0.5, 1.3) * (Math.sin(t * sp * 0.43 + ph2) * 0.18 + 0.82);
+    const dx = Math.sin(t * 1.7 + ph2) * 20 * (1 - sharp), dy = Math.cos(t * 1.3 + ph1) * 14 * (1 - sharp);
+    picEl.style.filter = `blur(${((1 - sharp) * 7).toFixed(1)}px)`;
+    picEl.style.transform = `translate(${dx}px, ${dy}px) ${pose()[0]}`;
     bar.style.width = Math.round(sharp * 100) + '%';
     bar.style.background = sharp > 0.82 ? 'var(--acc)' : sharp > 0.55 ? 'var(--yel)' : 'var(--red)';
   });
   api.body.querySelector('.shutter').addEventListener('click', () => {
     if (api.ended) return;
-    n++; sum += sharp; api.sfx(sharp > 0.82 ? 'ok' : 'tick'); api.flash(sharp > 0.82);
-    if (n >= shots) api.end({ score: sum / shots, emoji: '📸', title: T('Фото готовы', 'Фото готові', 'Photos ready'), text: T(`Качество снимков: ${Math.round((sum / shots) * 100)}%. Хорошие фото привлекают больше покупателей.`, `Якість знімків: ${Math.round((sum / shots) * 100)}%. Гарні фото приваблюють більше покупців.`, `Photo quality: ${Math.round((sum / shots) * 100)}%. Good photos attract more buyers.`) });
-    else sn.textContent = n + 1;
+    if (busy > 0) { jitter++; api.sfx('err'); api.shake(api.body.querySelector('.vf')); return; } // pressing while it saves shakes the camera
+    const q = sharp > 0.82 ? 1 : sharp > 0.55 ? 0.5 : 0;
+    got.push(q); dots[n]?.classList.add(q === 1 ? 'ok' : q ? 'mid' : 'bad');
+    api.sfx(q === 1 ? 'ok' : q ? 'tick' : 'err'); api.flash(q === 1);
+    n++;
+    if (n >= shots) {
+      const blur = got.filter((x) => x === 0).length;
+      const score = Math.max(0, got.reduce((a, b) => a + b, 0) / shots - jitter * 0.08);
+      api.end({ score, emoji: '📸', title: blur >= 2 ? T('Фото смазаны', 'Фото змазані', 'Blurry photos') : T('Фото готовы', 'Фото готові', 'Photos ready'), text: T(`Резких: ${got.filter((x) => x === 1).length}, сносных: ${got.filter((x) => x === 0.5).length}, размытых: ${blur}${jitter ? `, дёрнули камеру: ${jitter}` : ''}. ${blur >= 2 ? 'Мутные фото отпугивают покупателей — хуже, чем одно быстрое фото.' : 'Хорошие фото приводят больше покупателей.'}`, `Різких: ${got.filter((x) => x === 1).length}, стерпних: ${got.filter((x) => x === 0.5).length}, розмитих: ${blur}${jitter ? `, смикнули камеру: ${jitter}` : ''}. ${blur >= 2 ? 'Каламутні фото відлякують покупців — гірше, ніж одне швидке фото.' : 'Гарні фото приводять більше покупців.'}`, `Sharp: ${got.filter((x) => x === 1).length}, okay: ${got.filter((x) => x === 0.5).length}, blurry: ${blur}${jitter ? `, camera shake: ${jitter}` : ''}. ${blur >= 2 ? 'Blurry photos scare buyers off — worse than one quick snap.' : 'Good photos bring more buyers.'}`) });
+      return;
+    }
+    sn.textContent = n + 1; ang.textContent = pose()[1];
+    busy = rnd(0.9, 1.5); ph1 = rnd(0, 6); ph2 = rnd(0, 6); sp = rnd(1.8, 2.9); sav.classList.remove('hidden');
   });
 }
 
@@ -283,7 +298,7 @@ function compose(api, { rounds = 2 }) {
     api.body.innerHTML = hint(T('Соберите текст объявления: нажимайте слова по порядку.', 'Зберіть текст оголошення: натискайте слова по порядку.', 'Build the ad text: tap the words in order.'), `${r + 1}/${rounds}`) + `<div class="card composed" style="min-height:70px;font-size:18px"></div><div class="mstage wordsf">${shuffleR(words.map((w, i) => [w, i])).map(([w, i]) => `<button data-i="${i}">${esc(w)}</button>`).join('')}</div>`;
     const out = api.body.querySelector('.composed');
     api.body.querySelectorAll('[data-i]').forEach((b) => b.addEventListener('click', () => {
-      if (+b.dataset.i === k) { k++; out.textContent += (k > 1 ? ' ' : '') + b.textContent; b.disabled = true; b.style.opacity = '.3'; api.sfx('tick'); if (k >= words.length) { api.flash(true); if (++r >= rounds) api.end({ score: clamp(1 - mistakes * 0.12, 0.2, 1), text: T(`Ошибок: ${mistakes}`, `Помилок: ${mistakes}`, `Mistakes: ${mistakes}`) }); else setTimeout(show, 300); } }
+      if (+b.dataset.i === k) { k++; out.textContent += (k > 1 ? ' ' : '') + b.textContent; b.disabled = true; b.style.opacity = '.3'; api.sfx('tick'); if (k >= words.length) { api.flash(true); if (++r >= rounds) api.end({ score: clamp(1 - mistakes * 0.2, 0, 1), text: T(`Ошибок: ${mistakes}`, `Помилок: ${mistakes}`, `Mistakes: ${mistakes}`) }); else setTimeout(show, 300); } }
       else { mistakes++; api.sfx('err'); api.shake(b); }
     }));
   };

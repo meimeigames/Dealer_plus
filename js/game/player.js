@@ -15,13 +15,22 @@ export function log(tag, text) {
   if (s.log.length > 60) s.log.splice(0, s.log.length - 60);
   emit('log');
 }
+// per‑app notification settings (Settings → Notifications → <app>), everything on by default
+export function notifPref(app) {
+  const n = G.s?.settings?.notif?.[app] || {};
+  return { allow: n.allow !== false, sound: n.sound !== false, badge: n.badge !== false, banner: n.banner !== false, appSound: n.appSound !== false };
+}
+export const dndOn = () => !!G.s?.settings?.dnd;
 export function notify(app, title, text, o = {}) {
   const s = G.s; if (!s) return;
-  if (!o.noBadge) s.unread[app] = (s.unread[app] || 0) + 1;
+  const P = notifPref(app);
   log(app, `${title}: ${text}`);
+  if (!P.allow) return; // notifications switched off for this app: only the event log keeps it
+  if (!o.noBadge && P.badge) s.unread[app] = (s.unread[app] || 0) + 1;
   (s.inbox ||= []).push({ id: 'm' + s.t.toString(36) + Math.random().toString(36).slice(2, 6), app, title: String(title), text: String(text), t: s.t, read: false, go: o.go || null });
   if (s.inbox.length > 150) s.inbox.splice(0, s.inbox.length - 150);
-  if (!o.silent) emit('banner', { app, title, text, go: o.go });
+  // "Do not disturb": no banners and no sounds, everything still lands in the notification centre
+  if (!o.silent && P.banner && !dndOn()) emit('banner', { app, title, text, go: o.go, quiet: !P.sound });
   emit('badges');
 }
 export function clearUnread(app) { if (G.s?.unread[app]) { G.s.unread[app] = 0; emit('badges'); } }

@@ -14,7 +14,7 @@ import { makeHot, watchHot, noteHotSale } from './hot.js';
 import { arrest } from './crime.js';
 import { bannedListing, bannedBoxListing, isBox } from './banned.js';
 import { charisma } from './sell.js';
-import { useEnergy, hasEnergy, noNeeds } from './needs.js';
+import { useEnergy, hasEnergy, noNeeds, tiredMsg } from './needs.js';
 import { npcName } from './npc.js';
 import { rt } from '../core/clock.js';
 
@@ -343,8 +343,8 @@ export function declineBuyer(id) {
 // the meet‑up: takes a while; then either the money (minus the admin's cut) or handcuffs
 export function meetBuyer(id) {
   const s = G.s, d = dealById(id); if (!d || d.st !== 'buyer') return { ok: false };
-  if (!hasEnergy(8)) return { ok: false, msg: T('Нет сил ехать на встречу — поешьте или отдохните', 'Немає сил їхати на зустріч — поїжте або відпочиньте', 'Too tired for a meet‑up — eat or rest') };
-  if (noNeeds()) emit('timeSpent', 45); else useEnergy(8);
+  if (!hasEnergy(8)) return { ok: false, msg: tiredMsg(8) };
+  useEnergy(8);
   const dm = dmOf('buy_' + d.id), adm = dmOf('adm_' + d.ch);
   const it = d.item, cur = countryOf(s.player.city).cur;
   if (d.cop) {

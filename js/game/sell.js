@@ -108,7 +108,7 @@ export function sellTick() {
     const val = buyerView(it, l, city) * g.valK * (pf.bonus || 1) * (1 + upLevel('photo') * 0.03) * (0.94 + (l.photoQ ?? 0.35) * 0.18) * shadyK;
     const ratio = val / Math.max(0.01, l.price);
     const attract = clamp(Math.pow(ratio, 3.2), 0.02, 4);
-    const rate = (1 / 95) * (MODEL[it.m]?.liquid || 1) * (l.mask ? 0.8 : 1) * g.rateK * demand(it.cat, city) * repFactor() * (1 + upLevel('clients') * 0.22) * attract * pf.rate * (l.city === city ? 1 : 0.8) * ((G.s.boostUntil || 0) > G.s.t ? 2 : 1);
+    const rate = (1 / 95) * (MODEL[it.m]?.liquid || 1) * (l.mask ? 0.8 : 1) * g.rateK * demand(it.cat, city) * repFactor() * (1 + upLevel('clients') * 0.22) * attract * pf.rate * (0.75 + (l.photoQ ?? 0.35) * 0.7) * (l.city === city ? 1 : 0.8) * ((G.s.boostUntil || 0) > G.s.t ? 2 : 1);
     if (chance(rate * 0.5)) l.views += 1 + Math.floor(Math.random() * 4);
     const open = s.chats.filter((c) => c.kind === 'sell' && c.itemId === it.id && c.st === 'open').length;
     if (open < 2 && chance(rate)) newBuyerChat(it, l, val);

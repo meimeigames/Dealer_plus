@@ -87,7 +87,7 @@ export function applyShow(c, it, chosen, pitch = null) {
   // letting them test everything: confident sellers get paid for it, but hidden flaws come out
   let found = [];
   if (!caught && chosen.includes('test')) found = it.defects.filter((d) => !d.known && DEFECTS[d.c]?.vis !== 'visible' && r.chance(0.55));
-  if (pitch != null) up += pitch >= 0.95 ? 0.03 : pitch >= 0.6 ? 0.015 : -0.01;
+  if (pitch != null) up += pitch >= 0.95 ? 0.03 : pitch >= 0.6 ? 0.015 : pitch >= 0.3 ? -0.015 : -0.035; // mumbling the pitch costs you
   const cur = countryOf(s.player.city).cur;
   const before = c.offer;
   if (caught) {

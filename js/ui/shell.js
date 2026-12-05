@@ -6,13 +6,14 @@ import { fmt, curCode, rate, priceStep, symOf, fmtNum, toLoc, fromLoc } from '..
 import { CITY, countryOf } from '../data/world.js';
 import { icon } from './icons.js';
 import { shadowLocked, burnTodo, burn } from '../game/shadow.js';
-import { clearUnread, netWorth } from '../game/player.js';
-import { sfx } from './sfx.js';
+import { clearUnread, netWorth, notifPref } from '../game/player.js';
+import { sfx, setSfxGate } from './sfx.js';
 import { morphHTML } from './morph.js';
 import { renderHomeScreen, homeActions, initHome, HOME } from './home.js';
 import { isInstalled, vpnActive } from '../game/phone.js';
 import { APP_META } from '../data/appmeta.js';
 import { townLine } from '../game/city.js';
+import { noNeeds, restPts } from '../game/needs.js';
 
 export const UI = { app: null, view: 'main', params: {}, stack: [], apps: {}, list: [], dock: [], scroll: {} };
 export function registerApps(list, dock) { UI.list = list; UI.dock = dock; for (const a of list) UI.apps[a.id] = a; }
@@ -38,8 +39,9 @@ export function renderStatus() {
   const el = $('#status');
   const city = CITY[s.player.city];
   const c = countryOf(s.player.city);
+  const en = noNeeds() ? restPts() : s.energy; // in "needs off" mode the battery shows strength coming back
   const bars = [4, 6, 8, 11].map((h, i) => `<i style="height:${h}px;opacity:${i < 3 + (s.energy > 50 ? 1 : 0) ? 1 : 0.3}"></i>`).join('');
-  el.innerHTML = `<span class="st-time">${gameClock()}</span><span class="st-day">${T('Д', 'Д', 'D')}${dayNum()}</span><span class="st-mid">${s.travel ? '✈ ' + T('в пути', 'в дорозі', 'travelling') : townLine() || `${c.flag} ${esc(L(city.name))}`}</span><span class="st-net">${bars}</span>${s.sick && s.sick.until > s.t ? '<span class="st-sick" title="sick">🤢</span>' : ''}<span class="st-en" title="energy"><b><i style="width:${clamp(s.energy, 3, 100)}%;background:${s.energy < 20 ? 'var(--red)' : s.energy < 45 ? 'var(--yel)' : 'var(--acc)'}"></i></b></span>`;
+  el.innerHTML = `<span class="st-time">${gameClock()}</span><span class="st-day">${T('Д', 'Д', 'D')}${dayNum()}</span><span class="st-mid">${s.travel ? '✈ ' + T('в пути', 'в дорозі', 'travelling') : townLine() || `${c.flag} ${esc(L(city.name))}`}</span><span class="st-net">${bars}</span>${s.sick && s.sick.until > s.t ? '<span class="st-sick" title="sick">🤢</span>' : ''}<span class="st-en" title="energy"><b><i style="width:${clamp(en, 3, 100)}%;background:${en < 20 ? 'var(--red)' : en < 45 ? 'var(--yel)' : 'var(--acc)'}"></i></b></span>`;
 }
 
 // ---------------------------------------------------------------- home screen
@@ -319,7 +321,7 @@ export function toast(text, cls = '') {
   l.appendChild(d);
   setTimeout(() => { d.style.transition = 'opacity .3s'; d.style.opacity = '0'; setTimeout(() => d.remove(), 300); }, 2300);
 }
-export function banner({ app, title, text, go: target }) {
+export function banner({ app, title, text, go: target, quiet }) {
   if (G.catchup) return; // catching up missed time: one summary instead of a hundred banners
   const a = UI.apps[app] || UI.apps.news;
   if (UI.app && UI.app.id === app && !target) return; // already looking at it
@@ -347,7 +349,7 @@ export function banner({ app, title, text, go: target }) {
   d.addEventListener('pointerup', release); d.addEventListener('pointercancel', release);
   d.onclick = () => { if (moved) return; d.remove(); const t = target || [app]; openApp(t[0], t[1] || 'main', t[2] || {}); };
   l.appendChild(d);
-  sfx('note');
+  if (!quiet) sfx('note');
   const hide = () => { if (!d.isConnected) return; if (held) return setTimeout(hide, 800); d.classList.add('out'); setTimeout(() => d.remove(), 320); };
   setTimeout(hide, 3800);
 }
@@ -483,3 +485,5 @@ function openSwitcher() {
   });
   sfx('tap');
 }
+// an app muted in Settings plays no sounds of its own (notification sounds follow their own switch)
+setSfxGate((name) => name === 'note' || !UI.app || notifPref(UI.app.id).appSound);

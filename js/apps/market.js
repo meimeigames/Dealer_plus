@@ -23,7 +23,7 @@ import { traitName, TRAITS } from '../game/npc.js';
 import { playMini } from '../mini/engine.js';
 import { regName, regColors, cityName, buyFlow, inspectFlow, legitFlow, sellFlow, region } from './common.js';
 import { sfx } from '../ui/sfx.js';
-import { useEnergy, hasEnergy } from '../game/needs.js';
+import { useEnergy, hasEnergy, tiredMsg } from '../game/needs.js';
 import { bargainQuote, bargainAfterInspect, quickDiscount, showPoints, applyShow } from '../game/viewing.js';
 import { DEFECTS } from '../data/catalog.js';
 import { defectName } from '../game/items.js';
@@ -217,7 +217,7 @@ export default {
       const l = findListing(v); if (!l || l.sold) return;
       const pi = pickupInfo(l);
       if (!l.item.inspected) {
-        if (!hasEnergy(pi.energy)) return toast(T('Нет сил — отдохните', 'Немає сил — відпочиньте', 'Too tired — rest first'), 'r');
+        if (!hasEnergy(pi.energy)) return toast(tiredMsg(pi.energy), 'r');
         const { spend } = await import('../game/player.js');
         if (!spend(pi.fare, 'travel', T('Дорога на осмотр', 'Дорога на огляд', 'Trip to inspect'))) return toast(T('Не хватает на дорогу', 'Не вистачає на дорогу', 'Can’t afford the fare'), 'r');
         useEnergy(pi.energy);
@@ -276,7 +276,7 @@ export default {
     decline: (id) => { chatDecline(chat(id)); rerender(); },
     counter: async (id) => { const c = chat(id); const p = await askPrice({ title: T('Ваша цена', 'Ваша ціна', 'Your price'), value: nicePrice((c.offer + c.ask) / 2), min: 1, max: c.ask * 1.5 }); if (p) { chatCounter(c, p); sfx('tap'); rerender(); } },
     persuade: async (id) => { const c = chat(id); const r = await playMini('timing', { title: T('Торг: убеждение', 'Торг: переконання', 'Haggle: persuade'), rounds: 2, label: T('Попадите в зелёную зону — аргумент сработает', 'Влучте в зелену зону — аргумент спрацює', 'Hit the green zone to land your argument') }); if (!r.quit) chatPersuade(c, r.score); rerender(); },
-    ship: async (id) => { const c = chat(id); const r = await playMini('pack', { title: T('Упаковка', 'Пакування', 'Packing'), pass: 0.5 }); if (completeSale(c, 'ship', r.quit ? 0.3 : r.score) === 'busted') { sfx('lose'); toast(T('🚔 Посылку задержала полиция', '🚔 Посилку затримала поліція', '🚔 The police stopped the parcel'), 'r'); rerender(); return; } sfx('ok'); toast(T('Отправлено! Деньги придут после доставки', 'Відправлено! Гроші прийдуть після доставки', 'Shipped! Paid on delivery'), 'g'); rerender(); },
+    ship: async (id) => { const c = chat(id); const r = await playMini('pack', { title: T('Упаковка', 'Пакування', 'Packing'), pass: 0.5 }); if (completeSale(c, 'ship', r.quit ? 0.15 : r.score) === 'busted') { sfx('lose'); toast(T('🚔 Посылку задержала полиция', '🚔 Посилку затримала поліція', '🚔 The police stopped the parcel'), 'r'); rerender(); return; } sfx('ok'); toast(T('Отправлено! Деньги придут после доставки', 'Відправлено! Гроші прийдуть після доставки', 'Shipped! Paid on delivery'), 'g'); rerender(); },
     meet: (id) => {
       const c = chat(id); const it = getItem(c?.itemId); if (!c || !it) return;
       const ex = cityState().meets.find((m) => m.chat === id);

@@ -27,5 +27,8 @@ const SOUNDS = {
   tick: () => tone(1200, 0, 0.02, 'square', 0.015),
   hit: () => tone(520, 0, 0.05, 'square', 0.03),
 };
-export function sfx(name) { if (G.s && G.s.settings && G.s.settings.sound === false) return; try { SOUNDS[name]?.(); } catch {} }
+// the app on screen can be muted in Settings → <app> → "Sounds in the app"
+let gate = () => true;
+export const setSfxGate = (fn) => { gate = fn; };
+export function sfx(name) { if (G.s && G.s.settings && G.s.settings.sound === false) return; if (!gate(name)) return; try { SOUNDS[name]?.(); } catch {} }
 export function unlockAudio() { ac(); }

@@ -2,7 +2,7 @@
 import { G, emit, save, wipe, exportSave, importSave } from '../core/state.js';
 import { DIFF, dv } from '../game/difficulty.js';
 import { redeem, usedPromos } from '../game/promo.js';
-import { noNeeds, MIN_PER_ENERGY } from '../game/needs.js';
+import { noNeeds } from '../game/needs.js';
 import { T, L, LANGS, setLang, lang, dur, durReal } from '../core/i18n.js';
 import { esc, clamp } from '../core/util.js';
 import { fmt } from '../core/money.js';
@@ -207,46 +207,5 @@ export const ratingApp = {
     fdec: async (id) => { optimistic((so) => { so.incoming = so.incoming.filter((y) => y.id !== id); }); try { await friendRespond(id, false); } catch (e) { toast(errText(e), 'r'); } refresh(true); },
     nudge: async (id) => { const e = await choose(T('Отправить', 'Надіслати', 'Send'), ['👋', '🔥', '💸', '👑', '😎', '🤝'].map((x) => ({ v: x, label: x }))); if (!e) return; try { await nudge(id, e); toast(T('Отправлено', 'Надіслано', 'Sent'), 'g'); } catch (er) { toast(errText(er), 'r'); } },
     sendf: (id) => openApp('bank', 'p2p', { to: id }),
-  },
-};
-
-// ---------------------------------------------------------------- SETTINGS
-function setMain() {
-  const s = G.s;
-  const DF = dv();
-  return `<div class="card"><h3>⏱ ${T('Время', 'Час', 'Time')}</h3><div class="small m">${T('Игровые сутки = 24 настоящих часа, у всех игроков одинаково. Ожидания (доставка, документы, ремонт, поездки) не тянутся часами: короткие — как есть, длинные — до 20 минут.', 'Ігрова доба = 24 справжні години, в усіх гравців однаково. Очікування (доставка, документи, ремонт, поїздки) не тягнуться годинами: короткі — як є, довгі — до 20 хвилин.', 'A game day = 24 real hours, the same for everyone. Waits (deliveries, papers, repairs, trips) never take hours: short ones as they are, long ones at most 20 minutes.')}</div></div>
-    <div class="card"><h3>🎚 ${T('Сложность', 'Складність', 'Difficulty')}</h3><div class="seg mt">${Object.values(DIFF).map((d) => `<button class="${DF.id === d.id ? 'on' : ''}" data-a="diff" data-v="${d.id}">${d.icon} ${d.n()}</button>`).join('')}</div><div class="d mt">${DF.d()}</div></div>
-    <div class="card"><h3>🍔⚡ ${T('Еда и энергия', 'Їжа та енергія', 'Food & energy')}</h3><div class="seg mt"><button class="${!noNeeds() ? 'on' : ''}" data-a="needs" data-v="1">${T('Включены', 'Увімкнені', 'On')}</button><button class="${noNeeds() ? 'on' : ''}" data-a="needs" data-v="0">${T('Выключены', 'Вимкнені', 'Off')}</button></div><div class="d mt">${noNeeds() ? T(`Голода и усталости нет. Всё, что тратило энергию, теперь занимает игровое время: 1 энергия = ${MIN_PER_ENERGY} мин (смена ≈ 1,5 ч, встреча с продавцом ≈ 40 мин).`, `Голоду й утоми немає. Усе, що витрачало енергію, тепер займає ігровий час: 1 енергія = ${MIN_PER_ENERGY} хв (зміна ≈ 1,5 год, зустріч із продавцем ≈ 40 хв).`, `No hunger or tiredness. Whatever used energy now takes game time: 1 energy = ${MIN_PER_ENERGY} min (a shift ≈ 1.5 h, a meet‑up ≈ 40 min).`) : T('Нужно есть и спать, действия тратят энергию. Выключите, чтобы вместо энергии действия занимали игровое время.', 'Треба їсти й спати, дії витрачають енергію. Вимкніть, щоб замість енергії дії займали ігровий час.', 'You eat and sleep, actions use energy. Switch off to make actions take game time instead.')}</div></div>
-    ${burnCard()}<div class="card"><h3>📶 Wi‑Fi</h3><div class="row between"><span>${esc(currentNet().n)}</span><button class="btn xs dark" data-a="wifiPick">${T('Сменить', 'Змінити', 'Switch')}</button></div></div>
-    <div class="card"><h3>🎁 ${T('Промокод', 'Промокод', 'Promo code')}</h3><div class="row mt" style="gap:8px"><input class="input grow" id="promo-in" placeholder="${T('Введите промокод', 'Введіть промокод', 'Enter a code')}" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn" data-a="promo">${T('Активировать', 'Активувати', 'Redeem')}</button></div>${usedPromos().length ? `<div class="small m mt">${T('Активировано', 'Активовано', 'Redeemed')}: ${usedPromos().length}</div>` : ''}</div>
-    <div class="card"><h3>${T('Язык', 'Мова', 'Language')}</h3><div class="opt-grid mt">${LANGS.map((l) => `<button class="${lang() === l.id ? 'on' : ''}" data-a="lang" data-v="${l.id}">${l.flag} ${l.name}</button>`).join('')}</div></div>
-    <div class="card"><h3>${T('Валюта отображения', 'Валюта відображення', 'Display currency')}</h3><div class="d">${T('«Местная» — валюта страны, где вы сейчас.', '«Місцева» — валюта країни, де ви зараз.', '“Local” follows the country you’re in.')}</div><div class="chips wrap mt"><button class="chip${s.settings.cur === 'auto' ? ' on' : ''}" data-a="cur" data-v="auto">${T('Местная', 'Місцева', 'Local')}</button>${Object.keys(CURRENCIES).map((c) => `<button class="chip${s.settings.cur === c ? ' on' : ''}" data-a="cur" data-v="${c}">${c} ${CURRENCIES[c].sym}</button>`).join('')}</div></div>
-    <div class="card"><h3>${T('Звук', 'Звук', 'Sound')}</h3><div class="seg mt"><button class="${s.settings.sound !== false ? 'on' : ''}" data-a="snd" data-v="1">${T('Вкл', 'Увімк', 'On')}</button><button class="${s.settings.sound === false ? 'on' : ''}" data-a="snd" data-v="0">${T('Выкл', 'Вимк', 'Off')}</button></div></div>
-    <div class="card"><h3>${T('Профиль', 'Профіль', 'Profile')}</h3>${kv(T('Имя', 'Імʼя', 'Name'), esc(s.player.name))}${kv(T('Родина', 'Батьківщина', 'Home country'), `${countryOf(s.player.city).flag} ${esc(L(COUNTRIES.find((c) => c.id === s.player.country)?.name || ''))}`)}<button class="btn dark sm mt" data-a="rename">${T('Сменить имя', 'Змінити імʼя', 'Rename')}</button></div>
-    <div class="card"><h3>${T('Сохранение', 'Збереження', 'Save data')}</h3><div class="d">${T('Игра сохраняется автоматически в этом браузере. Сделайте резервную копию, чтобы перенести прогресс.', 'Гра зберігається автоматично в цьому браузері.', 'Auto‑saved in this browser. Back it up to move devices.')}</div><div class="btns"><button class="btn dark sm" data-a="export">${T('Экспорт', 'Експорт', 'Export')}</button><button class="btn dark sm" data-a="import">${T('Импорт', 'Імпорт', 'Import')}</button></div><button class="btn red block mt" data-a="reset">${T('Начать заново', 'Почати заново', 'Start over')}</button></div>
-    <div class="card"><h3>📲 ${T('Как установить на iPhone', 'Як встановити на iPhone', 'Install on iPhone')}</h3><div class="d">${T('Safari → «Поделиться» → «На экран Домой». Игра откроется во весь экран и будет работать офлайн.', 'Safari → «Поділитися» → «На екран Додому».', 'Safari → Share → “Add to Home Screen”. Runs fullscreen and offline.')}</div></div>
-    <p class="tiny m center">Global Reseller · build ${esc(window.GR_CONFIG?.build || 'dev')}</p>`;
-}
-export const settingsApp = {
-  id: 'settings', glyph: 'gear', lvl: 1,
-  name: ['Настройки', 'Налаштування', 'Settings'], colors: ['#8a94a6', '#5d6677'],
-  views: { main: setMain },
-  actions: {
-    wifiPick: () => wifiPicker(),
-    lang: (v) => { G.s.player.lang = v; setLang(v); save(); refreshAll(); },
-    cur: (v) => { G.s.settings.cur = v; save(); refreshAll(); },
-    snd: (v) => { G.s.settings.sound = v === '1'; rerender(); },
-    needs: (v) => { G.s.settings.noNeeds = v === '0'; if (G.s.settings.noNeeds) { G.s.food = 100; G.s.energy = 100; } save(); emit('needs'); toast(v === '0' ? T('Еда и энергия выключены — действия занимают время', 'Їжа та енергія вимкнені — дії займають час', 'Food & energy off — actions take time') : T('Еда и энергия включены', 'Їжа та енергія увімкнені', 'Food & energy on'), 'g'); rerender(); },
-    promo: () => {
-      const inp = document.querySelector('#promo-in');
-      const r = redeem(inp?.value);
-      if (r.ok) { sfx('win'); toast(T(`Промокод «${r.name}»: +${fmt(r.usd)}${r.vpn ? ` и VPN на ${r.vpn} дн.` : ''}`, `Промокод «${r.name}»: +${fmt(r.usd)}${r.vpn ? ` і VPN на ${r.vpn} дн.` : ''}`, `Code “${r.name}”: +${fmt(r.usd)}${r.vpn ? ` and VPN for ${r.vpn} days` : ''}`), 'g'); if (inp) inp.value = ''; } else { sfx('err'); toast(r.msg, 'r'); }
-      rerender();
-    },
-    diff: (v) => { G.s.settings.diff = v; save(); toast(`${DIFF[v].icon} ${DIFF[v].n()}`, 'g'); rerender(); },
-    rename: async () => { const v = await sheet(`<h2>${T('Имя', 'Імʼя', 'Name')}</h2><input class="input" id="nn" maxlength="20" value="${esc(G.s.player.name)}"><button class="btn block mt" id="nnok">OK</button>`, { after(el) { el.querySelector('#nnok').onclick = () => resolveSheet(el.querySelector('#nn').value.trim()); } }); if (v) { G.s.player.name = v; rerender(); } },
-    export: async () => { const code = exportSave(); try { await navigator.clipboard.writeText(code); toast(T('Скопировано в буфер', 'Скопійовано в буфер', 'Copied to clipboard'), 'g'); } catch { await sheet(`<h2>${T('Код сохранения', 'Код збереження', 'Save code')}</h2><textarea class="input" style="height:200px">${esc(code)}</textarea>`); } },
-    import: async () => { const v = await sheet(`<h2>${T('Вставьте код', 'Вставте код', 'Paste code')}</h2><textarea class="input" id="imp" style="height:180px"></textarea><button class="btn block mt" id="impok">${T('Загрузить', 'Завантажити', 'Load')}</button>`, { after(el) { el.querySelector('#impok').onclick = () => resolveSheet(el.querySelector('#imp').value); } }); if (!v) return; try { importSave(v); location.reload(); } catch { toast(T('Неверный код', 'Невірний код', 'Invalid code'), 'r'); } },
-    reset: async () => { if (await confirmBox(T('Удалить прогресс?', 'Видалити прогрес?', 'Delete progress?'), T('Это нельзя отменить. Ваш ник уйдёт из онлайн‑рейтинга.', 'Це не можна скасувати. Ваш нік зникне з онлайн‑рейтингу.', 'This can’t be undone. Your nick leaves the online leaderboard.'), T('Удалить', 'Видалити', 'Delete'), undefined, true)) { await leaveOnline(); wipe(); location.reload(); } },
   },
 };

@@ -3,7 +3,7 @@ import { G, emit } from '../core/state.js';
 import { recordCard } from '../ui/record.js';
 import { customView, customActions } from './players.js';
 import { pAvatar, titleChip, publicProfile } from '../game/profile.js';
-import { noNeeds } from '../game/needs.js';
+import { noNeeds, restPts } from '../game/needs.js';
 import { T, L, dur, fmtDate } from '../core/i18n.js';
 import { esc, clamp, uid } from '../core/util.js';
 import { RNG } from '../core/rng.js';
@@ -43,7 +43,7 @@ function profMain() {
   const pub = publicProfile();
   return `<div class="card pp-mini" data-a="open" data-v="profile" data-w="custom">${pAvatar(pub, s.player.name, 'md')}<div class="grow"><b>${esc(s.player.name)}</b>${titleChip(pub)}<div class="small m">🎨 ${T('Аватар, рамка, баннер, титул — настроить', 'Аватар, рамка, банер, титул — налаштувати', 'Avatar, frame, banner, title — customize')}</div></div><span class="m">›</span></div>
   <div class="card"><div class="levelrow"><div class="lv">${s.level}</div><div class="grow"><b style="font-size:19px">${esc(s.player.name)}</b><div class="small m">${countryOf(s.player.city).flag} ${esc(cityName())} · ★ ${repScore() ? repScore().toFixed(2) : '—'} (${s.rep.n}) · 🗣 ${T('харизма', 'харизма', 'charisma')} ${Math.round(charisma())}</div>${bar((s.xp / xpNeed(s.level)) * 100, 'var(--acc2)')}<div class="tiny m">XP ${s.xp} / ${xpNeed(s.level)}</div></div></div></div>
-    ${noNeeds() ? `<div class="card small">🍔⚡ ${T('Еда и энергия выключены в настройках: голода и усталости нет, действия занимают игровое время.', 'Їжа та енергія вимкнені в налаштуваннях: голоду й утоми немає, дії займають ігровий час.', 'Food & energy are off in Settings: no hunger or tiredness, actions take game time.')}</div>` : ''}
+    ${noNeeds() ? `<div class="card small">🍔⚡ ${T(`Еда и энергия выключены в настройках: голода и сна нет, но силы тратятся на дела и возвращаются сами. Сейчас: ${Math.round(restPts())}%.`, `Їжа та енергія вимкнені в налаштуваннях: голоду й сну немає, але сили витрачаються на справи й повертаються самі. Зараз: ${Math.round(restPts())}%.`, `Food & energy are off in Settings: no hunger or sleep, but things use strength that comes back by itself. Now: ${Math.round(restPts())}%.`)}</div>` : ''}
     <div class="stats"><div class="stat"><small>⚡ ${T('Энергия', 'Енергія', 'Energy')}</small><b data-live="energy">${Math.round(s.energy)}</b>${bar(s.energy, s.energy < 25 ? 'var(--red)' : '')}</div><div class="stat"><small>🍔 ${T('Сытость', 'Ситість', 'Food')}</small><b data-live="food">${Math.round(s.food)}</b>${bar(s.food, 'var(--yel)')}</div></div>
     <div class="btns"><button class="btn" data-a="eatMenu">🍔 ${T('Поесть', 'Поїсти', 'Eat')}</button><button class="btn dark" data-a="sleepMenu">🌙 ${T('Спать', 'Спати', 'Sleep')}</button></div>
     ${s.food < 12 ? `<div class="card warn small">${T('Вы голодны — энергия тает быстрее.', 'Ви голодні — енергія тане швидше.', 'You’re hungry — energy drains faster.')}</div>` : ''}
