@@ -440,7 +440,7 @@ function tray(api, { n = 2, time = 50 }) {
 
 // ---------------------------------------------------------------- PHOTO: drag to centre, set exposure, shoot when sharp
 const SUBJ = ['👟', '👜', '⌚', '📱', '🎧', '🧸', '🕶️', '💍', '🎮', '📷'];
-function photo(api, { n = 3, time = 60 }) {
+function studio(api, { n = 3, time = 60 }) {
   let k = 0, sum = 0, t = 0, om = 2.6, ex = 0.5, tgt = 0.5, blur = 0, busy = false;
   api.setTime(time, () => api.end({ score: sum / n }));
   api.body.innerHTML = `${hint(T('Перетащите товар в центр рамки, ползунком выставьте экспозицию на «0», жмите на затвор, когда фото резкое', 'Перетягніть товар у центр рамки, повзунком виставте експозицію на «0», тисніть затвор, коли фото різке', 'Drag the product to the centre, set exposure to “0” with the slider, press the shutter when it’s sharp'))}
@@ -565,7 +565,7 @@ function dock(api, { n = 2, time = 55 }) {
   next();
 }
 
-export const SHIFT_GAMES = { lift, brew, scan, chute, pizza, wash, mop: (api, o) => wash(api, { ...o, mode: 'floor' }), tray, photo, forks, dock };
+export const SHIFT_GAMES = { lift, brew, scan, chute, pizza, wash, mop: (api, o) => wash(api, { ...o, mode: 'floor' }), tray, studio, forks, dock }; // 'studio', not 'photo': that name is the listing-photo game
 
 // what each task looks like on the job card and the intro screen: icon, name and the gestures it uses
 const G_ = (ic, n, how) => ({ ic, n, how });
@@ -579,7 +579,7 @@ export const TASK_INFO = {
   wash: G_('🚿', ['Мойка', 'Мийка', 'Wash'], [RUB, HOLD]),
   mop: G_('🧽', ['Уборка', 'Прибирання', 'Cleaning'], [RUB, DRAG, HOLD]),
   tray: G_('🍽', ['Подача', 'Подача', 'Serving'], [HOLD, TAP]),
-  photo: G_('📸', ['Съёмка', 'Зйомка', 'Shooting'], [DRAG, TIME]),
+  studio: G_('📸', ['Съёмка', 'Зйомка', 'Shooting'], [DRAG, TIME]),
   forks: G_('🏗', ['Стеллажи', 'Стелажі', 'Racking'], [HOLD]),
   dock: G_('⚓', ['Швартовка', 'Швартування', 'Mooring'], [HOLD, TAP]),
   flyers: G_('📄', ['Листовки', 'Листівки', 'Flyers'], [EYE, TAP]),

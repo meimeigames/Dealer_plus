@@ -3,7 +3,8 @@
 import { T } from '../core/i18n.js';
 import { clamp, rint, pickR, shuffleR, rnd } from '../core/util.js';
 
-const hint = (t, sub = '') => `<div class="mhint">${t}${sub ? `<small>${sub}</small>` : ''}</div>`;
+// the task on a card; its live numbers as a chip under it
+const hint = (t, sub = '') => `<div class="mhint">${t}</div>${sub ? `<div class="sg-hud"><span class="sg-chip">${sub}</span></div>` : ''}`;
 
 // ---------------------------------------------------------------- LOGO: rotate the tiles until the layout matches the brief
 const SHAPES = {

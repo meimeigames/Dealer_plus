@@ -3,6 +3,7 @@
 import { T, L } from '../core/i18n.js';
 import { esc, clamp, shuffleR, rint, pickR, chance, rnd } from '../core/util.js';
 import { h } from './engine.js';
+import { chip, hud, tapKey } from './kit.js';
 import { G } from '../core/state.js';
 import { RNG } from '../core/rng.js';
 import { makeItem, itemValue, itemTitle, itemSub } from '../game/items.js';
@@ -16,7 +17,7 @@ function courier(api, { n = 5, time = 20 }) {
   order.forEach((p, k) => (pins[p].t = k));
   let next = 0;
   api.setTime(time, () => api.end({ score: next / n }));
-  api.body.innerHTML = `<div class="mhint">${T('Доставьте заказы по времени: от самого раннего к позднему', 'Доставте замовлення за часом: від найранішого', 'Deliver orders by deadline: earliest first')}</div><div class="mstage" style="border-radius:18px;overflow:hidden;background:#13202e"><svg style="position:absolute;inset:0;width:100%;height:100%" viewBox="0 0 100 100" preserveAspectRatio="none">${Array.from({ length: 9 }, (_, i) => `<line x1="0" y1="${i * 12 + 4}" x2="100" y2="${i * 12 + 4}" stroke="#2a3a4e" stroke-width="2"/><line x1="${i * 12 + 4}" y1="0" x2="${i * 12 + 4}" y2="100" stroke="#2a3a4e" stroke-width="2"/>`).join('')}</svg></div>`;
+  api.body.innerHTML = `<div class="mhint">${T('Доставьте заказы по времени: от самого раннего к позднему', 'Доставте замовлення за часом: від найранішого', 'Deliver orders by deadline: earliest first')}</div>${hud(chip(`⏰ ${T('сначала самые срочные', 'спершу найтерміновіші', 'most urgent first')}`, 'warn'))}<div class="mstage wk-city"><svg style="position:absolute;inset:0;width:100%;height:100%" viewBox="0 0 100 100" preserveAspectRatio="none">${Array.from({ length: 9 }, (_, i) => `<line x1="0" y1="${i * 12 + 4}" x2="100" y2="${i * 12 + 4}" stroke="rgba(255,255,255,.14)" stroke-width="3"/><line x1="${i * 12 + 4}" y1="0" x2="${i * 12 + 4}" y2="100" stroke="rgba(255,255,255,.14)" stroke-width="3"/>`).join('')}</svg></div>`;
   const st = api.body.querySelector('.mstage');
   pins.forEach((p, i) => {
     const b = h('button', '', `📦<div style="font-size:11px;font-weight:800">${12 + Math.floor((p.t * 15 + 10) / 60)}:${String((p.t * 15 + 10) % 60).padStart(2, '0')}</div>`);
@@ -35,7 +36,7 @@ function sort(api, { n = 16, time = 26 }) {
   const zones = [{ c: '#4da3ff', n: 'A' }, { c: '#ff8a3d', n: 'B' }, { c: '#2ef2a0', n: 'C' }];
   let i = 0, ok = 0, cur;
   api.setTime(time, () => api.end({ score: ok / n }));
-  api.body.innerHTML = `<div class="mhint">${T('Отправьте посылку в зону её цвета', 'Відправте посилку в зону її кольору', 'Send each parcel to its colour zone')}<small class="cnt"></small></div><div class="mstage" style="display:flex;align-items:center;justify-content:center"><div class="parcel" style="width:150px;height:120px;border-radius:14px;display:grid;place-items:center;font-size:44px;font-weight:900;color:#111;transition:transform .12s"></div></div><div class="pad-grid" style="grid-template-columns:repeat(3,1fr)">${zones.map((z, k) => `<button data-z="${k}" style="background:${z.c};color:#111;min-height:84px;font-size:26px">${z.n}</button>`).join('')}</div>`;
+  api.body.innerHTML = `<div class="mhint">${T('Отправьте посылку в зону её цвета', 'Відправте посилку в зону її кольору', 'Send each parcel to its colour zone')}</div>${hud(chip(`📦 <b class="cnt"></b>`))}<div class="mstage wk-belt" style="display:flex;align-items:center;justify-content:center"><div class="parcel wk-parcel" style="width:150px;height:120px;display:grid;place-items:center;font-size:44px;font-weight:900;color:#111;transition:transform .12s"></div></div><div class="pad-grid wk-chutes" style="grid-template-columns:repeat(3,1fr)">${zones.map((z, k) => `<button data-z="${k}" style="--zc:${z.c}">${z.n}</button>`).join('')}</div>`;
   const pEl = api.body.querySelector('.parcel');
   const nextP = () => { cur = rint(0, 2); const lbl = chance(0.3) ? zones[rint(0, 2)].n : zones[cur].n; pEl.style.background = zones[cur].c; pEl.textContent = '📦'; pEl.style.transform = 'scale(1)'; api.body.querySelector('.cnt').textContent = `${i + 1}/${n}`; };
   api.body.querySelectorAll('[data-z]').forEach((b) => b.addEventListener('pointerdown', () => {
@@ -53,7 +54,7 @@ function cashier(api, { n = 4, time = 35 }) {
   const DEN = [1, 2, 5, 10, 20, 50, 100];
   let k = 0, good = 0, change = 0, given = 0;
   api.setTime(time, () => api.end({ score: good / n }));
-  api.body.innerHTML = `<div class="mhint">${T('Выдайте сдачу точно', 'Видайте решту точно', 'Give the exact change')}<small class="cnt"></small></div><div class="card center"><div class="small m">${T('Сумма покупки / клиент дал', 'Сума покупки / клієнт дав', 'Total / paid')}</div><div class="bill" style="font-size:22px;font-weight:800;margin:6px 0"></div><div class="small m">${T('Сдача', 'Решта', 'Change due')}</div><div class="due" style="font-size:34px;font-weight:900;color:var(--acc)"></div><div class="small">${T('Выдано', 'Видано', 'Given')}: <b class="gv">0</b></div></div><div class="pad-grid" style="grid-template-columns:repeat(4,1fr)">${DEN.map((d) => `<button data-d="${d}">${d}</button>`).join('')}<button data-d="reset" style="background:#3a2030">↺</button></div><button class="btn block give mt">${T('Отдать', 'Віддати', 'Hand over')}</button>`;
+  api.body.innerHTML = `<div class="mhint">${T('Выдайте сдачу точно', 'Видайте решту точно', 'Give the exact change')}</div>${hud(chip(`🧾 <b class="cnt"></b>`))}<div class="card center wk-till"><div class="small m">${T('Сумма покупки / клиент дал', 'Сума покупки / клієнт дав', 'Total / paid')}</div><div class="bill" style="font-size:22px;font-weight:800;margin:6px 0"></div><div class="small m">${T('Сдача', 'Решта', 'Change due')}</div><div class="due" style="font-size:34px;font-weight:900;color:var(--acc)"></div><div class="small">${T('Выдано', 'Видано', 'Given')}: <b class="gv">0</b></div></div><div class="pad-grid" style="grid-template-columns:repeat(4,1fr)">${DEN.map((d) => `<button data-d="${d}">${d}</button>`).join('')}<button data-d="reset" class="wk-reset">↺</button></div>${tapKey(`💵 ${T('Отдать', 'Віддати', 'Hand over')}`, 'give')}`;
   const nextC = () => { const total = rint(7, 180); const paid = [200, 100, 500, 50].find((p) => p > total) || 500; change = paid - total; given = 0; api.body.querySelector('.bill').textContent = `${total} / ${paid}`; api.body.querySelector('.due').textContent = change; api.body.querySelector('.gv').textContent = 0; api.body.querySelector('.cnt').textContent = `${k + 1}/${n}`; };
   api.body.querySelectorAll('[data-d]').forEach((b) => b.addEventListener('pointerdown', () => { if (api.ended) return; if (b.dataset.d === 'reset') given = 0; else given += +b.dataset.d; api.sfx('tick'); api.body.querySelector('.gv').textContent = given; }));
   api.body.querySelector('.give').addEventListener('click', () => { if (api.ended) return; const ok = given === change; if (ok) good++; api.flash(ok); api.sfx(ok ? 'cash' : 'err'); k++; if (k >= n) api.end({ score: good / n }); else nextC(); });
@@ -63,20 +64,20 @@ function cashier(api, { n = 4, time = 35 }) {
 // ---------------------------------------------------------------- RHYTHM: tap on the beat (loader)
 function rhythm(api, { n = 14, label }) {
   let notes = [], spawned = 0, hits = 0, t = 0;
-  api.body.innerHTML = `<div class="mhint">${label || T('Поднимайте груз в ритм: жмите, когда круг на линии', 'Піднімайте вантаж у ритм: тисніть, коли коло на лінії', 'Lift in rhythm: tap when the circle hits the line')}</div><div class="mstage" style="border-radius:18px;background:#101722;overflow:hidden"><div style="position:absolute;left:0;right:0;bottom:22%;height:6px;background:#2ef2a0;box-shadow:0 0 14px #2ef2a0"></div></div><button class="btn block" style="min-height:96px;font-size:22px">${T('ВЗЯЛИ!', 'ВЗЯЛИ!', 'LIFT!')}</button>`;
+  api.body.innerHTML = `<div class="mhint">${label || T('Поднимайте груз в ритм: жмите, когда круг на линии', 'Піднімайте вантаж у ритм: тисніть, коли коло на лінії', 'Lift in rhythm: tap when the circle hits the line')}</div>${hud(chip(`🎵 <b class="rh-n">0</b>`, 'ok'))}<div class="mstage wk-rhythm"><div class="wk-lane"></div><div class="wk-line"></div></div>${tapKey(`💪 ${T('ВЗЯЛИ!', 'ВЗЯЛИ!', 'LIFT!')}`, 'it-tap rh-tap')}`;
   const st = api.body.querySelector('.mstage');
   api.onTick((dt) => {
     t += dt;
-    if (spawned < n && t > 0.7) { t = 0; const e = h('div'); e.style.cssText = 'position:absolute;left:50%;width:56px;height:56px;margin-left:-28px;border-radius:50%;background:#ff8a3d;top:-60px;box-shadow:0 0 12px #ff8a3d'; st.appendChild(e); notes.push({ e, y: -0.08 }); spawned++; }
+    if (spawned < n && t > 0.7) { t = 0; const e = h('div', 'wk-note'); st.appendChild(e); notes.push({ e, y: -0.08 }); spawned++; }
     for (const nt of notes) { nt.y += dt * 0.55; nt.e.style.top = `calc(${nt.y * 100}% - 28px)`; if (nt.y > 0.95 && !nt.dead) { nt.dead = true; nt.e.style.background = '#ff5468'; } }
     notes = notes.filter((nt) => { if (nt.y > 1.1) { nt.e.remove(); return false; } return true; });
     if (spawned >= n && !notes.length) api.end({ score: hits / n });
   });
-  api.body.querySelector('.btn').addEventListener('pointerdown', () => {
+  api.body.querySelector('.rh-tap').addEventListener('pointerdown', () => {
     if (api.ended) return;
     const target = 0.78;
     const nt = notes.filter((x) => !x.dead).sort((a, b) => Math.abs(a.y - target) - Math.abs(b.y - target))[0];
-    if (nt && Math.abs(nt.y - target) < 0.08) { hits++; nt.dead = true; nt.e.style.background = '#2ef2a0'; api.sfx('hit'); setTimeout(() => nt.e.remove(), 120); }
+    if (nt && Math.abs(nt.y - target) < 0.08) { hits++; api.body.querySelector('.rh-n').textContent = hits; nt.dead = true; nt.e.style.background = '#2ef2a0'; api.sfx('hit'); setTimeout(() => nt.e.remove(), 120); }
     else { api.sfx('err'); api.flash(false); }
   });
 }
@@ -86,7 +87,7 @@ const ING = [['☕', ['Эспрессо', 'Еспресо', 'Espresso']], ['🥛
 function recipe(api, { orders = 3 }) {
   let o = 0, good = 0, seq = [], pos = 0;
   api.setTime(45, () => api.end({ score: good / orders }));
-  api.body.innerHTML = `<div class="mhint q"></div><div class="mstage" style="display:flex;align-items:center;justify-content:center"><div class="show" style="font-size:52px;letter-spacing:8px"></div></div><div class="pad-grid" style="grid-template-columns:repeat(4,1fr)">${ING.map((x, i) => `<button data-i="${i}" style="font-size:30px;min-height:70px">${x[0]}<div class="tiny m">${esc(L(x[1]))}</div></button>`).join('')}</div>`;
+  api.body.innerHTML = `<div class="mhint q"></div><div class="mstage wk-counter" style="display:flex;align-items:center;justify-content:center"><div class="show wk-order"></div></div><div class="pad-grid wk-ings" style="grid-template-columns:repeat(4,1fr)">${ING.map((x, i) => `<button data-i="${i}">${x[0]}<div class="tiny m">${esc(L(x[1]))}</div></button>`).join('')}</div>`;
   const show = api.body.querySelector('.show'), q = api.body.querySelector('.q');
   const pad = api.body.querySelector('.pad-grid');
   function next() {
@@ -148,7 +149,7 @@ function appraise(api, { rounds = 3 }) {
   const rng = new RNG('appr' + Date.now());
   let r = 0, total = 0, it, val;
   api.setTime(45, () => api.end({ score: total / rounds }));
-  api.body.innerHTML = `<div class="mhint">${T('Оцените вещь клиента', 'Оцініть річ клієнта', 'Appraise the customer’s item')}<small class="rd"></small></div><div class="card" style="padding:8px"><div class="ap-img" style="height:180px;border-radius:12px;overflow:hidden"></div><div class="bold ap-t mt"></div><div class="small m ap-s"></div></div><div class="center price-big ap-v"></div><input type="range" class="ap-r" min="0" max="100" value="50"><button class="btn block ap-ok">${T('Оценить', 'Оцінити', 'Appraise')}</button>`;
+  api.body.innerHTML = `<div class="mhint">${T('Оцените вещь клиента', 'Оцініть річ клієнта', 'Appraise the customer’s item')}</div>${hud(chip(`🔎 <b class="rd"></b>`), chip(`💡 ${T('по рынку', 'за ринком', 'market value')}`, 'ok'))}<div class="card" style="padding:8px"><div class="ap-img" style="height:180px;border-radius:12px;overflow:hidden"></div><div class="bold ap-t mt"></div><div class="small m ap-s"></div></div><div class="center price-big ap-v"></div><input type="range" class="ap-r wk-range" min="0" max="100" value="50">${tapKey(`🏷 ${T('Оценить', 'Оцінити', 'Appraise')}`, 'ap-ok')}`;
   const rangeEl = api.body.querySelector('.ap-r');
   let lo, hi;
   function show() {
@@ -184,7 +185,7 @@ function appraise(api, { rounds = 3 }) {
 function guard(api, { time = 22 }) {
   let caught = 0, missed = 0, wrong = 0, spawnT = 0;
   api.setTime(time, () => api.end({ score: clamp((caught - wrong * 0.7) / Math.max(1, caught + missed), 0, 1) }));
-  api.body.innerHTML = `<div class="mhint">${T('Ловите воров 🦹 — не трогайте покупателей', 'Ловіть злодіїв 🦹 — не чіпайте покупців', 'Catch thieves 🦹 — leave shoppers alone')}</div><div class="pad-grid" style="grid-template-columns:repeat(3,1fr);flex:1">${Array.from({ length: 9 }, (_, i) => `<button data-c="${i}" style="aspect-ratio:1;font-size:40px;background:#0c1a12;border-color:#1f3a2a;position:relative"><span class="tiny m" style="position:absolute;left:6px;top:4px">CAM ${i + 1}</span></button>`).join('')}</div>`;
+  api.body.innerHTML = `<div class="mhint">${T('Ловите воров 🦹 — не трогайте покупателей', 'Ловіть злодіїв 🦹 — не чіпайте покупців', 'Catch thieves 🦹 — leave shoppers alone')}</div>${hud(chip(`🔴 REC`, 'bad'), chip(`📹 9 ${T('камер', 'камер', 'cams')}`))}<div class="pad-grid wk-cams" style="grid-template-columns:repeat(3,1fr);flex:1">${Array.from({ length: 9 }, (_, i) => `<button data-c="${i}"><span class="tiny m wk-cam">CAM ${i + 1}</span></button>`).join('')}</div>`;
   const cells = [...api.body.querySelectorAll('[data-c]')];
   const state = cells.map(() => null);
   api.onTick((dt) => {
@@ -199,7 +200,7 @@ function guard(api, { time = 22 }) {
 function taxi(api, { time = 25 }) {
   let lane = 1, obs = [], t = 0, crashes = 0, fares = 0;
   api.setTime(time, () => api.end({ score: clamp(0.4 + fares * 0.12 - crashes * 0.25, 0, 1), text: `${T('Пассажиров', 'Пасажирів', 'Fares')}: ${fares} · ${T('аварий', 'аварій', 'crashes')}: ${crashes}` }));
-  api.body.innerHTML = `<div class="mhint">${T('Уворачивайтесь от машин, подбирайте пассажиров 🙋', 'Ухиляйтеся від авто, підбирайте пасажирів 🙋', 'Dodge cars, pick up passengers 🙋')}</div><div class="mstage road" style="border-radius:18px;overflow:hidden;background:#3a3f47"><div style="position:absolute;left:33%;top:0;bottom:0;border-left:4px dashed #ddd6"></div><div style="position:absolute;left:66%;top:0;bottom:0;border-left:4px dashed #ddd6"></div><div class="me" style="position:absolute;bottom:6%;width:22%;margin-left:-11%;font-size:46px;text-align:center;transition:left .12s">🚕</div></div><div class="btns"><button class="btn dark l" style="min-height:70px;font-size:26px">◀</button><button class="btn dark r" style="min-height:70px;font-size:26px">▶</button></div>`;
+  api.body.innerHTML = `<div class="mhint">${T('Уворачивайтесь от машин, подбирайте пассажиров 🙋', 'Ухиляйтеся від авто, підбирайте пасажирів 🙋', 'Dodge cars, pick up passengers 🙋')}</div><div class="mstage road wk-road"><div class="wk-dash" style="left:33%"></div><div class="wk-dash" style="left:66%"></div><div class="me" style="position:absolute;bottom:6%;width:22%;margin-left:-11%;font-size:46px;text-align:center;transition:left .12s">🚕</div></div><div class="btns"><button class="sg-hold sm l">◀</button><button class="sg-hold sm r">▶</button></div>`;
   const road = api.body.querySelector('.road'), me = api.body.querySelector('.me');
   const place = () => (me.style.left = (lane * 33.3 + 16.6) + '%');
   place();
@@ -217,7 +218,7 @@ function taxi(api, { time = 25 }) {
 function flyers(api, { time = 20 }) {
   let good = 0, bad = 0, t = 0, ppl = [];
   api.setTime(time, () => api.end({ score: clamp((good - bad * 0.8) / 8, 0, 1), text: `${T('Взяли листовку', 'Взяли листівку', 'Flyers taken')}: ${good}` }));
-  api.body.innerHTML = `<div class="mhint">${T('Давайте листовки тем, кто улыбается 🙂. Хмурых 😠 не трогайте!', 'Давайте листівки тим, хто усміхається 🙂. Похмурих 😠 не чіпайте!', 'Give flyers to smiling people 🙂, skip grumpy ones 😠')}</div><div class="mstage street" style="border-radius:18px;background:linear-gradient(#2a3546,#1a2230);overflow:hidden"></div>`;
+  api.body.innerHTML = `<div class="mhint">${T('Давайте листовки тем, кто улыбается 🙂. Хмурых 😠 не трогайте!', 'Давайте листівки тим, хто усміхається 🙂. Похмурих 😠 не чіпайте!', 'Give flyers to smiling people 🙂, skip grumpy ones 😠')}</div>${hud(chip(`🙂 ${T('давать', 'давати', 'give')}`, 'ok'), chip(`😠 ${T('мимо', 'повз', 'skip')}`, 'bad'))}<div class="mstage street wk-street"></div>`;
   const st = api.body.querySelector('.street');
   api.onTick((dt) => {
     t += dt;
@@ -230,7 +231,7 @@ function flyers(api, { time = 20 }) {
 // ---------------------------------------------------------------- TAP RACE: be faster than the rival
 function tapRace(api, { rival = 'Вадим', speed = 5.5, label, goal = 30 }) {
   let me = 0, them = 0, started = false;
-  api.body.innerHTML = `<div class="mhint">${label || T('Успейте раньше конкурента — жмите быстро!', 'Встигніть раніше за конкурента — тисніть швидко!', 'Beat the rival — tap fast!')}</div><div class="card"><div class="small">${T('Вы', 'Ви', 'You')}</div><div class="bar" style="height:14px"><i class="b1" style="width:0%"></i></div><div class="small mt">${esc(rival)}</div><div class="bar" style="height:14px"><i class="b2" style="width:0%;background:var(--red)"></i></div></div><button class="btn block tap" style="flex:1;min-height:200px;font-size:34px;border-radius:28px;margin-top:10px">3</button>`;
+  api.body.innerHTML = `<div class="mhint">${label || T('Успейте раньше конкурента — жмите быстро!', 'Встигніть раніше за конкурента — тисніть швидко!', 'Beat the rival — tap fast!')}</div><div class="card wk-race"><div class="small">🏁 ${T('Вы', 'Ви', 'You')}</div><div class="bar" style="height:18px"><i class="b1" style="width:0%"></i></div><div class="small mt">😈 ${esc(rival)}</div><div class="bar wk-rival" style="height:18px"><i class="b2" style="width:0%"></i></div></div><button class="sg-hold tap wk-bigtap">3</button>`;
   const btn = api.body.querySelector('.tap');
   let cd = 3;
   const cdT = setInterval(() => { cd--; btn.textContent = cd > 0 ? cd : T('ЖМИ!', 'ТИСНИ!', 'TAP!'); if (cd <= 0) { clearInterval(cdT); started = true; } }, 600);
@@ -248,7 +249,7 @@ function dig(api, { taps = 6 }) {
   const cells = Array.from({ length: 16 }, () => { const r = Math.random(); return r < 0.18 ? 'gem' : r < 0.32 ? 'rat' : r < 0.5 ? 'ok' : 'junk'; });
   if (!cells.includes('gem')) cells[rint(0, 15)] = 'gem';
   let left = taps, score = 0;
-  api.body.innerHTML = `<div class="mhint">${T('Ищите ценное среди хлама. Крысы отнимают попытку!', 'Шукайте цінне серед мотлоху. Щури забирають спробу!', 'Dig for valuables. Rats cost a try!')}<small class="lf"></small></div><div class="pad-grid" style="grid-template-columns:repeat(4,1fr);flex:1">${cells.map((_, i) => `<button data-i="${i}" style="aspect-ratio:1;font-size:32px;background:#3a3020;border-color:#5a4a30">🗑️</button>`).join('')}</div>`;
+  api.body.innerHTML = `<div class="mhint">${T('Ищите ценное среди хлама. Крысы отнимают попытку!', 'Шукайте цінне серед мотлоху. Щури забирають спробу!', 'Dig for valuables. Rats cost a try!')}</div>${hud(chip(`🖐 <b class="lf"></b>`, 'warn'))}<div class="pad-grid wk-junk" style="grid-template-columns:repeat(4,1fr);flex:1">${cells.map((_, i) => `<button data-i="${i}">🗑️</button>`).join('')}</div>`;
   const lf = api.body.querySelector('.lf');
   const upd = () => (lf.textContent = `${T('Попыток', 'Спроб', 'Tries')}: ${left}`);
   upd();
@@ -293,7 +294,7 @@ function interview(api, { n = 3 }) {
 function crash(api, { bet }) {
   const crashAt = Math.max(1.0, Math.min(50, 0.97 / (1 - Math.random())));
   let m = 1, out = false, t = 0;
-  api.body.innerHTML = `<div class="mstage" style="display:flex;flex-direction:column;align-items:center;justify-content:center"><div class="mult" style="font-size:64px;font-weight:900;font-variant-numeric:tabular-nums">1.00×</div><div class="small m">${T('Ставка', 'Ставка', 'Bet')}: ${fmt(bet)}</div><div class="win" style="font-size:22px;font-weight:800;color:var(--acc);margin-top:6px"></div><div style="font-size:60px;margin-top:20px" class="rk">🚀</div></div><button class="btn green block co" style="min-height:80px;font-size:22px">${T('ЗАБРАТЬ', 'ЗАБРАТИ', 'CASH OUT')}</button>`;
+  api.body.innerHTML = `<div class="mstage wk-crash" style="display:flex;flex-direction:column;align-items:center;justify-content:center"><div class="mult">1.00×</div><div class="small m">${T('Ставка', 'Ставка', 'Bet')}: ${fmt(bet)}</div><div class="win" style="font-size:22px;font-weight:800;color:var(--acc);margin-top:6px"></div><div style="font-size:60px;margin-top:20px" class="rk">🚀</div></div><button class="sg-hold co wk-cash">💰 ${T('ЗАБРАТЬ', 'ЗАБРАТИ', 'CASH OUT')}</button>`;
   const mEl = api.body.querySelector('.mult'), wEl = api.body.querySelector('.win');
   api.onTick((dt) => {
     if (out) return;

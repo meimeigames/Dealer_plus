@@ -5,6 +5,7 @@ import { esc, clamp } from '../core/util.js';
 import { icon } from '../ui/icons.js';
 import { sfx } from '../ui/sfx.js';
 import { setPaused } from '../game/sim.js';
+import { skinOf } from './skins.js';
 
 const GAMES = {};
 export function registerGames(map) { Object.assign(GAMES, map); }
@@ -17,7 +18,11 @@ export function playMini(name, opts = {}) {
     const root = document.createElement('div');
     root.className = 'mini';
     root.dataset.g = name;
-    if (opts.accent) root.style.setProperty('--sg', opts.accent);
+    // every game has its own colours and backdrop family; a job's company colour wins
+    const sk = skinOf(name);
+    root.dataset.fam = opts.accent ? 'job' : sk.fam;
+    root.style.setProperty('--sg', opts.accent || sk.a);
+    root.style.setProperty('--sg2', sk.b);
     // one look for every minigame: glass header, step chip, ring timer
     root.innerHTML = `<div class="mbg"><i></i><i></i></div><div class="mhead"><button class="x">${icon('x')}</button><div class="mtl"><h2>${esc(opts.title || '')}</h2>${opts.step ? `<span class="mstep">${esc(opts.step)}</span>` : ''}</div><span class="tm hidden"><svg viewBox="0 0 40 40"><circle class="tr" cx="20" cy="20" r="17"/><circle class="tp" cx="20" cy="20" r="17"/></svg><b></b></span></div><div class="mbody"></div>`;
     layer.innerHTML = '';

@@ -31,7 +31,7 @@ import { playMini } from '../mini/engine.js';
 import { PK, PDOCS, ARGS, argLabel, offers, findOffer, canHere, negOf, argue, refuseRaise, agree, take, docState, orderPDoc, startBuild, release, pstate, wealthAsk, parkSlots, builtSlots, week as pkWeek, MAP_KINDS, lotMap, seenOf, lookAt, walkMins, sellSpot, sellPrice } from '../game/parking.js';
 import { wt } from '../core/wait.js';
 import { dumpCard, digDumpster } from './work.js';
-import { cityState, places, placeById, placeName, trips, goTo, atHome, isAt, outingsLeft, OUT_PER_DAY, MODES as TMODES, hasLicence, busPass, passPrice, buyPass, meetOf, meetDone } from '../game/city.js';
+import { cityState, places, placeById, placeName, trips, goTo, atHome, isAt, outingsLeft, outPerDay, MODES as TMODES, hasLicence, busPass, passPrice, buyPass, meetOf, meetDone } from '../game/city.js';
 import { cardLock, freezeCard, unblockQuiz, unblockWait, unblockResult, taxAudit, auditQuiz, auditResult } from '../game/bankdesk.js';
 import { licencesPanel, runExam } from './exam.js';
 
@@ -538,7 +538,7 @@ function mapHead() {
   const st = cityState();
   const pass = busPass() ? `<span class="tag g">🚌 ${T('проездной', 'проїзний', 'bus pass')}</span>` : `<button class="btn xs dark" data-a="buypass">🚌 ${T('Проездной', 'Проїзний', 'Bus pass')} · ${fmt(passPrice())}</button>`;
   const where = st.walk ? `${TMODES[st.walk.mode].ic} ${T('В пути', 'У дорозі', 'On the way')}: <b>${esc(placeName(st.walk.to))}</b>` : st.at ? `📍 ${T('Вы здесь', 'Ви тут', 'You are at')}: <b>${esc(placeName(st.at))}</b>` : `🏠 ${T('Вы дома', 'Ви вдома', 'You are home')}`;
-  return `<div class="map-head"><div>${where}<div class="small m">${countryOf(G.s.player.city).flag} ${esc(cityName())} · ${T('выходов сегодня', 'виходів сьогодні', 'outings left today')}: <b>${outingsLeft()}/${OUT_PER_DAY}</b></div></div>${pass}</div>`;
+  return `<div class="map-head"><div>${where}<div class="small m">${countryOf(G.s.player.city).flag} ${esc(cityName())} · ${T('выходов сегодня', 'виходів сьогодні', 'outings left today')}: <b>${outingsLeft()}/${outPerDay()}</b></div></div>${pass}</div>`;
 }
 function walkCard() {
   const st = cityState(), w = st.walk;
@@ -612,14 +612,14 @@ async function tripSheet(id) {
   const st = cityState();
   if (st.walk) return toast(T('Вы уже в пути — сначала дойдите', 'Ви вже в дорозі — спершу дійдіть', 'You are on the way — get there first'), 'r');
   if ((st.at || 'home') === id) return toast(T('Вы уже здесь', 'Ви вже тут', 'You are already here'));
-  const opts = trips(id).map((t) => ({ v: t.mode, label: `${TMODES[t.mode].ic} ${L(TMODES[t.mode].n)} · ${t.mins} ${T('мин', 'хв', 'min')}${t.price ? ' · ' + fmt(t.price) : ''}`, sub: t.why || (t.mode === 'walk' ? `${t.km} ${T('км', 'км', 'km')}` : t.mode === 'bus' ? T('−20 % по проездному', '−20 % за проїзним', '−20 % with a pass') : t.mode === 'taxi' ? T('−20 %, но дорого', '−20 %, але дорого', '−20 %, but pricey') : T('−50 %, нужны права', '−50 %, потрібні права', '−50 %, needs a licence')), dis: !!t.why, cls: t.why ? 'ghost' : 'dark' }));
+  const opts = trips(id).map((t) => ({ v: t.mode, label: `${TMODES[t.mode].ic} ${L(TMODES[t.mode].n)} · ${t.mins ? `${t.mins} ${T('мин', 'хв', 'min')}` : T('сразу', 'одразу', 'instant')}${t.price ? ' · ' + fmt(t.price) : ''}`, sub: t.why || (t.mode === 'walk' ? `${t.km} ${T('км', 'км', 'km')}` : t.mode === 'bus' ? T('по проездному', 'за проїзним', 'with a pass') : t.mode === 'taxi' ? T('быстро, но дорого', 'швидко, але дорого', 'fast but pricey') : T('мгновенно, нужны права', 'миттєво, потрібні права', 'instant, needs a licence')), dis: !!t.why, cls: t.why ? 'ghost' : 'dark' }));
   const leaving = atHome() && id !== 'home';
-  const v = await choose(`${p.e} ${L(p.n)}`, opts, leaving ? T(`Выход из дома: осталось ${outingsLeft()} из ${OUT_PER_DAY} на сегодня`, `Вихід з дому: лишилося ${outingsLeft()} з ${OUT_PER_DAY} на сьогодні`, `Leaving home: ${outingsLeft()} of ${OUT_PER_DAY} outings left today`) : '');
+  const v = await choose(`${p.e} ${L(p.n)}`, opts, leaving ? T(`Выход из дома: осталось ${outingsLeft()} из ${outPerDay()} на сегодня`, `Вихід з дому: лишилося ${outingsLeft()} з ${outPerDay()} на сьогодні`, `Leaving home: ${outingsLeft()} of ${outPerDay()} outings left today`) : '');
   if (!v) return;
   const r = goTo(id, v);
   if (!r.ok) return toast(r.msg, 'r');
   sfx('tap'); MV.sec = '';
-  toast(T(`В пути: ${r.mins} мин`, `У дорозі: ${r.mins} хв`, `On the way: ${r.mins} min`));
+  toast(r.mins ? T(`В пути: ${r.mins} мин`, `У дорозі: ${r.mins} хв`, `On the way: ${r.mins} min`) : T('Приехали 🚗', 'Приїхали 🚗', 'You are there 🚗'));
   rerender();
 }
 export const mapApp = {

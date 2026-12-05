@@ -11,6 +11,7 @@
 import { T } from '../core/i18n.js';
 import { clamp } from '../core/util.js';
 import { h, svgPoint } from './engine.js';
+import { chip, hud, holdKey, sideKey } from './kit.js';
 
 const ri = (a, b) => Math.floor(a + Math.random() * (b - a + 1));
 const rf = (a, b) => a + Math.random() * (b - a);
@@ -29,16 +30,16 @@ const BG = {
 // ---------------------------------------------------------------- ORDER
 function order(api, { label, sub = '', pts, valid, time = 24, bg = '', big = false }) {
   api.setTime(time, () => finish(false));
-  api.body.innerHTML = `<div class="mhint">${label}${sub ? `<small>${sub}</small>` : ''}</div><div class="mstage rg-stage">${bg}</div>`;
-  const st = api.body.querySelector('.mstage');
+  api.body.innerHTML = `<div class="mhint">${label}${sub ? `<small>${sub}</small>` : ''}</div>${hud(chip(`🔧 <b class="rg-n">0</b>/${pts.length}`), chip(`✕ <b class="rg-miss">0</b>`, 'bad'))}<div class="mstage rg-stage">${bg}</div>`;
+  const st = api.body.querySelector('.mstage'), nEl = api.body.querySelector('.rg-n'), mEl = api.body.querySelector('.rg-miss');
   const done = []; let miss = 0;
   pts.forEach((p, i) => {
     const b = h('button', 'rg-pt' + (big ? ' big' : ''), `${p.ic ? `<i>${p.ic}</i>` : ''}${p.lab ? `<small>${p.lab}</small>` : ''}`);
     b.style.left = p.x + '%'; b.style.top = p.y + '%';
     b.addEventListener('pointerdown', () => {
       if (api.ended || done.includes(i)) return;
-      if (valid(done, i)) { done.push(i); b.classList.add('ok'); api.sfx('hit'); if (done.length === pts.length) finish(true); }
-      else { miss++; api.sfx('err'); api.shake(b); api.addTime(-2); if (p.bad) note(api, p.bad, false); }
+      if (valid(done, i)) { done.push(i); b.classList.add('ok'); b.dataset.n = done.length; nEl.textContent = done.length; api.sfx('hit'); if (done.length === pts.length) finish(true); }
+      else { miss++; mEl.textContent = miss; api.sfx('err'); api.shake(b); api.addTime(-2); if (p.bad) note(api, p.bad, false); }
     });
     st.appendChild(b);
   });
@@ -49,10 +50,11 @@ const inOrder = (seq) => (done, i) => i === seq[done.length];
 // ---------------------------------------------------------------- HOLD in a zone
 function hold(api, { label, unit = '°C', lo, hi, max, start = 20, rise = 30, fall = 22, need = 3, time = 20, btn = T('Держать', 'Тримати', 'Hold'), ic = '🔥', over = T('Перегрев!', 'Перегрів!', 'Overheated!'), fmt = (v) => Math.round(v) }) {
   api.setTime(time, () => finish());
-  api.body.innerHTML = `<div class="mhint">${label}<small>${T('Держите значение в зелёной зоне', 'Тримайте значення в зеленій зоні', 'Keep it in the green zone')} · ${fmt(lo)}–${fmt(hi)} ${unit}</small></div>
+  api.body.innerHTML = `<div class="mhint">${label}<small>${T('Держите значение в зелёной зоне', 'Тримайте значення в зеленій зоні', 'Keep it in the green zone')}</small></div>
+    ${hud(chip(`🎯 ${fmt(lo)}–${fmt(hi)} ${unit}`, 'ok'), chip(`⏱ <b class="rg-in">0.0</b> / ${need} ${T('с', 'с', 's')}`), chip(`⚠ <b class="rg-ov">0</b>`, 'bad'))}
     <div class="mstage rg-holdst"><div class="rg-gauge"><div class="rg-zone" style="bottom:${(lo / max) * 100}%;height:${((hi - lo) / max) * 100}%"></div><div class="rg-lvl"></div></div><div class="rg-read"><b>0</b><small>${unit}</small><div class="rg-prog"><i></i></div></div></div>
-    <button class="btn block rg-hold">${ic} ${btn}</button>`;
-  const lvl = api.body.querySelector('.rg-lvl'), rd = api.body.querySelector('.rg-read b'), pr = api.body.querySelector('.rg-prog i'), b = api.body.querySelector('.rg-hold');
+    ${holdKey(`${ic} ${btn}`, 'rg-hold')}`;
+  const lvl = api.body.querySelector('.rg-lvl'), rd = api.body.querySelector('.rg-read b'), pr = api.body.querySelector('.rg-prog i'), b = api.body.querySelector('.rg-hold'), inEl = api.body.querySelector('.rg-in'), ovEl = api.body.querySelector('.rg-ov');
   let v = start, held = false, inZ = 0, overs = 0;
   const on = (e) => { e.preventDefault(); held = true; b.classList.add('on'); };
   const offf = () => { held = false; b.classList.remove('on'); };
@@ -61,9 +63,10 @@ function hold(api, { label, unit = '°C', lo, hi, max, start = 20, rise = 30, fa
     if (api.ended) return;
     v += (held ? rise * (1 + (v / max) * 0.7) : -fall) * dt;
     v = Math.max(start, v);
-    if (v > max) { overs++; v = lo * 0.55; note(api, over, false); api.sfx('err'); api.flash(false); }
+    if (v > max) { overs++; ovEl.textContent = overs; v = lo * 0.55; note(api, over, false); api.sfx('err'); api.flash(false); }
     const z = v >= lo && v <= hi;
-    if (z) inZ += dt;
+    if (z) { inZ += dt; inEl.textContent = Math.min(need, inZ).toFixed(1); }
+    rd.parentElement.classList.toggle('z', z);
     lvl.style.height = clamp((v / max) * 100, 0, 100) + '%';
     lvl.style.background = z ? '#2ef2a0' : v > hi ? '#ff5468' : '#4da3ff';
     rd.textContent = fmt(v);
@@ -76,20 +79,21 @@ function hold(api, { label, unit = '°C', lo, hi, max, start = 20, rise = 30, fa
 // ---------------------------------------------------------------- TRACE a line
 function trace(api, { label, d, bg = '', tol = 6, time = 18, color = '#ffd166', width = 3.5, sub = '' }) {
   api.setTime(time, () => finish());
-  api.body.innerHTML = `<div class="mhint">${label}<small>${sub || T('Ведите пальцем по пунктиру', 'Ведіть пальцем по пунктиру', 'Trace the dashed line')} · <b class="rg-cov">0%</b></small></div>
-    <div class="mstage rg-stage">${bg}<svg class="rg-trace" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet"><path class="rg-guide" d="${d}" /><polyline class="rg-ink" points="" style="stroke:${color};stroke-width:${width}" /></svg></div><button class="btn dark block rg-done">${T('Готово', 'Готово', 'Done')}</button>`;
-  const svg = api.body.querySelector('svg'), guide = svg.querySelector('.rg-guide'), ink = svg.querySelector('.rg-ink'), cov = api.body.querySelector('.rg-cov');
+  api.body.innerHTML = `<div class="mhint">${label}<small>${sub || T('Ведите пальцем по пунктиру', 'Ведіть пальцем по пунктиру', 'Trace the dashed line')}</small></div>${hud(chip(`✍️ <b class="rg-cov">0%</b>`), chip(`🎯 ${T('точность', 'точність', 'accuracy')} <b class="rg-acc">—</b>`))}
+    <div class="mstage rg-stage">${bg}<svg class="rg-trace" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet"><path class="rg-guide" d="${d}" /><polyline class="rg-ink" points="" style="stroke:${color};stroke-width:${width}" /><circle class="rg-tip" r="3.2" cx="-10" cy="-10" style="fill:${color}" /></svg></div>${sideKey(`✓ ${T('Готово', 'Готово', 'Done')}`, 'rg-done')}`;
+  const svg = api.body.querySelector('svg'), guide = svg.querySelector('.rg-guide'), ink = svg.querySelector('.rg-ink'), cov = api.body.querySelector('.rg-cov'), accEl = api.body.querySelector('.rg-acc'), tip = svg.querySelector('.rg-tip');
   const L0 = guide.getTotalLength(), N = 70;
   const S = Array.from({ length: N }, (_, i) => { const p = guide.getPointAtLength((i / (N - 1)) * L0); return { x: p.x, y: p.y, c: false }; });
   const pts = []; let devSum = 0, devN = 0, down = false;
   const add = (ev) => {
     const p = svgPoint(svg, ev);
-    pts.push(`${p.x.toFixed(1)},${p.y.toFixed(1)}`); ink.setAttribute('points', pts.join(' '));
+    pts.push(`${p.x.toFixed(1)},${p.y.toFixed(1)}`); ink.setAttribute('points', pts.join(' ')); tip.setAttribute('cx', p.x); tip.setAttribute('cy', p.y);
     let md = 1e9;
     for (const s of S) { const dd = Math.hypot(s.x - p.x, s.y - p.y); if (dd < md) md = dd; if (dd < tol) s.c = true; }
     devSum += Math.min(md, tol * 3); devN++;
     const c = S.filter((s) => s.c).length / N;
     cov.textContent = Math.round(c * 100) + '%';
+    accEl.textContent = Math.round((1 - clamp(devSum / devN / (tol * 1.6), 0, 1)) * 100) + '%';
     if (c >= 0.94) finish();
   };
   svg.addEventListener('pointerdown', (e) => { down = true; svg.setPointerCapture(e.pointerId); add(e); });
@@ -107,9 +111,10 @@ function trace(api, { label, d, bg = '', tol = 6, time = 18, color = '#ffd166', 
 function tune(api, { label, unit = '', target, span, need = 1.8, drift = 0.3, time = 20, fmt = (v) => v.toFixed(1), tol = 0.07, title = '' }) {
   api.setTime(time, () => finish());
   api.body.innerHTML = `<div class="mhint">${label}<small>${T('Тяните ползунок влево‑вправо, пока стрелка не встанет в центр, и удержите', 'Тягніть повзунок вліво‑вправо, доки стрілка не стане в центр, і втримайте', 'Drag the slider until the needle sits in the middle, then hold it')}</small></div>
-    <div class="mstage rg-tunest"><div class="rg-dial"><div class="rg-arc"></div><div class="rg-ok"></div><div class="rg-ndl"></div><div class="rg-dread"><b></b><small>${title || `${fmt(target)} ${unit}`}</small></div></div><div class="rg-prog wide"><i></i></div></div>
+    ${hud(chip(`🎯 ${title || `${fmt(target)} ${unit}`}`, 'ok'), chip(`📟 <b class="rg-cur"></b>`), chip(`⏱ <b class="rg-in">0.0</b> / ${need} ${T('с', 'с', 's')}`))}
+    <div class="mstage rg-tunest"><div class="rg-dial"><div class="rg-arc"></div><div class="rg-ticks"></div><div class="rg-ok"></div><div class="rg-ndl"></div></div><div class="rg-prog wide"><i></i></div></div>
     <div class="rg-knob"><span>◀</span><i></i><span>▶</span></div>`;
-  const ndl = api.body.querySelector('.rg-ndl'), rd = api.body.querySelector('.rg-dread b'), pr = api.body.querySelector('.rg-prog i'), knob = api.body.querySelector('.rg-knob'), grip = knob.querySelector('i');
+  const ndl = api.body.querySelector('.rg-ndl'), rd = api.body.querySelector('.rg-cur'), pr = api.body.querySelector('.rg-prog i'), knob = api.body.querySelector('.rg-knob'), grip = knob.querySelector('i'), inEl = api.body.querySelector('.rg-in');
   let v = target + span * rf(0.55, 0.9) * (Math.random() < 0.5 ? -1 : 1), held = 0, wob = 0, drag = null;
   knob.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, v }; knob.setPointerCapture(e.pointerId); });
   knob.addEventListener('pointermove', (e) => { if (!drag) return; const w = knob.getBoundingClientRect().width; v = drag.v + ((e.clientX - drag.x) / w) * span * 1.6; grip.style.transform = `translateX(${clamp(e.clientX - drag.x, -120, 120)}px)`; });
@@ -121,8 +126,9 @@ function tune(api, { label, unit = '', target, span, need = 1.8, drift = 0.3, ti
     const dev = clamp((v - target) / span, -1, 1);
     ndl.style.transform = `rotate(${dev * 62}deg)`;
     const ok = Math.abs(dev) < tol;
-    ndl.classList.toggle('on', ok);
+    ndl.classList.toggle('on', ok); rd.parentElement.classList.toggle('ok', ok);
     held = ok ? held + dt : Math.max(0, held - dt * 0.6);
+    inEl.textContent = Math.min(need, held).toFixed(1);
     rd.textContent = `${fmt(v)} ${unit}`;
     pr.style.width = clamp((held / need) * 100, 0, 100) + '%';
     if (held >= need) finish(true);
@@ -135,7 +141,7 @@ function probe(api, { label, labs, read, tries, cols = 4, ic = '🔌', bg = '', 
   const n = labs.length, bad = ri(0, n - 1);
   let taps = 0;
   api.setTime(26, () => api.end({ score: 0.1 }));
-  api.body.innerHTML = `<div class="mhint">${label}<small>${sub} · ${T('Замеров', 'Замірів', 'Probes')}: <b class="rg-left">${tries}</b></small></div><div class="mstage rg-stage">${bg}<div class="rg-grid" style="grid-template-columns:repeat(${cols},1fr)">${labs.map((l, i) => `<button class="rg-cell" data-i="${i}"><i>${ic}</i><small>${l}</small><b></b></button>`).join('')}</div></div>`;
+  api.body.innerHTML = `<div class="mhint">${label}${sub ? `<small>${sub}</small>` : ''}</div>${hud(chip(`${ic} ${T('Замеров', 'Замірів', 'Probes')}: <b class="rg-left">${tries}</b>`, 'warn'), chip(`🔎 ${n}`))}<div class="mstage rg-stage">${bg}<div class="rg-grid" style="grid-template-columns:repeat(${cols},1fr)">${labs.map((l, i) => `<button class="rg-cell" data-i="${i}"><i>${ic}</i><small>${l}</small><b></b></button>`).join('')}</div></div>`;
   const left = api.body.querySelector('.rg-left');
   api.body.querySelectorAll('.rg-cell').forEach((b) => b.addEventListener('pointerdown', () => {
     if (api.ended || b.classList.contains('read')) return;
@@ -154,7 +160,7 @@ function probe(api, { label, labs, read, tries, cols = 4, ic = '🔌', bg = '', 
 function quiz(api, { label, q, options, time = 22 }) {
   api.setTime(time, () => api.end({ score: 0.1 }));
   let wrong = 0;
-  api.body.innerHTML = `<div class="mhint">${label}</div><div class="rg-screen">${q}</div><div class="rg-opts">${shuf(options).map((o) => `<button class="btn dark block" data-ok="${o.ok ? 1 : 0}">${o.t}</button>`).join('')}</div>`;
+  api.body.innerHTML = `<div class="mhint">${label}</div><div class="rg-screen"><i class="rg-led"></i>${q}</div><div class="rg-opts">${shuf(options).map((o) => `<button class="btn dark block" data-ok="${o.ok ? 1 : 0}">${o.t}</button>`).join('')}</div>`;
   api.body.querySelectorAll('[data-ok]').forEach((b) => b.addEventListener('click', () => {
     if (api.ended || b.disabled) return;
     if (b.dataset.ok === '1') { b.classList.add('green'); api.sfx('ok'); setTimeout(() => api.end({ score: [1, 0.55, 0.25][Math.min(2, wrong)] }), 450); }
@@ -168,9 +174,10 @@ function dent(api, { label, sub = '', n = 7, time = 24, cls = 'car' }) {
   const cx = rf(2, n - 3), cy = rf(2, n - 3), D = [];
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) D.push(Math.max(0, Math.round(3.2 - Math.hypot(x - cx, y - cy) * 1.15)));
   const total = D.reduce((a, b) => a + b, 0) || 1; let bumps = 0;
-  api.body.innerHTML = `<div class="mhint">${label}<small>${sub || T('Давите изнутри в тёмные места. Лишнее нажатие — выпуклость', 'Тисніть зсередини на темні місця. Зайве натискання — опуклість', 'Push the dark spots out from behind. Too much and it bulges')}</small></div><div class="mstage rg-stage"><div class="rg-dent ${cls}" style="grid-template-columns:repeat(${n},1fr)">${D.map((_, i) => `<button data-i="${i}"></button>`).join('')}</div></div>`;
+  api.body.innerHTML = `<div class="mhint">${label}<small>${sub || T('Давите изнутри в тёмные места. Лишнее нажатие — выпуклость', 'Тисніть зсередини на темні місця. Зайве натискання — опуклість', 'Push the dark spots out from behind. Too much and it bulges')}</small></div>${hud(chip(`🔨 <b class="rg-dl">100</b>%`), chip(`⚠ <b class="rg-bm">0</b>`, 'bad'))}<div class="mstage rg-stage"><div class="rg-dent ${cls}" style="grid-template-columns:repeat(${n},1fr)">${D.map((_, i) => `<button data-i="${i}"></button>`).join('')}</div></div>`;
   const cells = [...api.body.querySelectorAll('.rg-dent button')];
-  const paint = () => cells.forEach((c, i) => { const d = D[i]; c.style.background = d > 0 ? `rgba(0,0,0,${0.16 * d + 0.05})` : d < 0 ? 'rgba(255,255,255,.45)' : 'transparent'; });
+  const dl = api.body.querySelector('.rg-dl'), bm = api.body.querySelector('.rg-bm');
+  const paint = () => { cells.forEach((c, i) => { const d = D[i]; c.style.background = d > 0 ? `radial-gradient(circle, rgba(0,0,0,${0.2 * d + 0.08}), rgba(0,0,0,${0.12 * d}) 70%)` : d < 0 ? 'radial-gradient(circle, rgba(255,255,255,.55), rgba(255,255,255,.15) 70%)' : 'transparent'; }); dl.textContent = Math.round((D.reduce((a, d) => a + Math.max(0, d), 0) / total) * 100); bm.textContent = bumps; };
   paint();
   cells.forEach((c, i) => c.addEventListener('pointerdown', () => {
     if (api.ended) return;
@@ -184,7 +191,7 @@ function dent(api, { label, sub = '', n = 7, time = 24, cls = 'car' }) {
 // ---------------------------------------------------------------- PULL adhesive strips slowly
 function pull(api, { label, strips = 2, time = 24 }) {
   api.setTime(time, () => finish());
-  api.body.innerHTML = `<div class="mhint">${label}<small>${T('Тяните язычок вверх медленно и ровно — рывок порвёт ленту', 'Тягніть язичок угору повільно й рівно — ривок порве стрічку', 'Pull the tab up slowly and steadily — a jerk tears the strip')}</small></div><div class="mstage rg-stage"><div class="rg-batt">${Array.from({ length: strips }, (_, i) => `<div class="rg-strip" data-i="${i}"><i></i><button>⇧</button></div>`).join('')}</div><div class="rg-speed"><i></i></div></div>`;
+  api.body.innerHTML = `<div class="mhint">${label}<small>${T('Тяните язычок вверх медленно и ровно — рывок порвёт ленту', 'Тягніть язичок угору повільно й рівно — ривок порве стрічку', 'Pull the tab up slowly and steadily — a jerk tears the strip')}</small></div>${hud(chip(`✅ <b class="rg-okn">0</b>/${strips}`, 'ok'), chip(`💥 <b class="rg-tn">0</b>`, 'bad'), chip(`🐢 ${T('медленно', 'повільно', 'slowly')}`))}<div class="mstage rg-stage"><div class="rg-batt">${Array.from({ length: strips }, (_, i) => `<div class="rg-strip" data-i="${i}"><i></i><button>⇧</button></div>`).join('')}</div><div class="rg-speed"><i></i></div></div>`;
   let ok = 0, torn = 0;
   const sp = api.body.querySelector('.rg-speed i');
   api.body.querySelectorAll('.rg-strip').forEach((el) => {
@@ -205,7 +212,7 @@ function pull(api, { label, strips = 2, time = 24 }) {
     });
     tab.addEventListener('pointerup', () => { drag = null; });
   });
-  function check() { if (ok + torn >= strips) finish(); }
+  function check() { api.body.querySelector('.rg-okn').textContent = ok; api.body.querySelector('.rg-tn').textContent = torn; if (ok + torn >= strips) finish(); }
   function finish() { if (api.ended) return; api.end({ score: clamp(ok / strips, 0, 1) }); }
 }
 
@@ -216,7 +223,7 @@ function holes(api, { label, time = 26 }) {
   const holesArr = shuf([0, 0, 1, 1, 2, 2, 0, 1]).map((s, i) => ({ s, x: [14, 50, 86, 14, 86, 14, 50, 86][i], y: [16, 16, 16, 50, 50, 84, 84, 84][i], f: false }));
   const tray = shuf(holesArr.map((x) => x.s));
   let cur = 0, miss = 0, pierce = 0;
-  api.body.innerHTML = `<div class="mhint">${label}<small>${T('Каждый винт — в отверстие своей длины. Длинный в короткое — пробьёте плату', 'Кожен гвинт — у отвір своєї довжини. Довгий у короткий — проб’єте плату', 'Each screw goes into a hole of its length. A long one in a short hole pierces the board')}</small></div><div class="rg-tray"></div><div class="mstage rg-stage">${BG.laptop}</div>`;
+  api.body.innerHTML = `<div class="mhint">${label}<small>${T('Каждый винт — в отверстие своей длины. Длинный в короткое — пробьёте плату', 'Кожен гвинт — у отвір своєї довжини. Довгий у короткий — проб’єте плату', 'Each screw goes into a hole of its length. A long one in a short hole pierces the board')}</small></div><div class="sg-hud"><span class="sg-chip rg-tray"></span><span class="sg-chip bad">✕ <b class="rg-miss">0</b></span></div><div class="mstage rg-stage">${BG.laptop}</div>`;
   const st = api.body.querySelector('.mstage'), tr = api.body.querySelector('.rg-tray');
   const showTray = () => { tr.innerHTML = cur < tray.length ? `${T('В пинцете', 'У пінцеті', 'In the tweezers')}: <b style="color:${SZ[tray[cur]][1]}">● ${SZ[tray[cur]][0]} ${T('мм', 'мм', 'mm')}</b> · ${T('осталось', 'залишилось', 'left')} ${tray.length - cur}` : '✔'; };
   showTray();
@@ -227,7 +234,7 @@ function holes(api, { label, time = 26 }) {
       if (api.ended || ho.f) return;
       const need = tray[cur];
       if (ho.s === need) { ho.f = true; b.classList.add('ok'); cur++; api.sfx('hit'); showTray(); if (cur >= tray.length) finish(); }
-      else { miss++; if (need > ho.s) { pierce++; note(api, T('Длинный винт в коротком отверстии — пробили плату!', 'Довгий гвинт у короткому отворі — пробили плату!', 'Long screw, short hole — you pierced the board!'), false); } api.sfx('err'); api.shake(b); api.addTime(-2); }
+      else { miss++; api.body.querySelector('.rg-miss').textContent = miss; if (need > ho.s) { pierce++; note(api, T('Длинный винт в коротком отверстии — пробили плату!', 'Довгий гвинт у короткому отворі — пробили плату!', 'Long screw, short hole — you pierced the board!'), false); } api.sfx('err'); api.shake(b); api.addTime(-2); }
     });
     st.appendChild(b);
   });
@@ -240,13 +247,13 @@ function pick(api, { label, sub = '', n = 36, cols = 6, targets = 5, cell, done,
   const tg = new Set(shuf(Array.from({ length: n }, (_, i) => i)).slice(0, targets));
   let got = 0, miss = 0;
   api.setTime(time, () => finish());
-  api.body.innerHTML = `<div class="mhint">${label}<small>${sub ? sub + ' · ' : ''}${T('Осталось', 'Залишилось', 'Left')}: <b class="rg-left">${targets}</b></small></div><div class="mstage rg-stage">${bg}<div class="rg-pick" style="grid-template-columns:repeat(${cols},1fr)">${Array.from({ length: n }, (_, i) => `<button class="rg-pc" data-i="${i}">${cell(i, tg.has(i))}</button>`).join('')}</div></div>`;
+  api.body.innerHTML = `<div class="mhint">${label}${sub ? `<small>${sub}</small>` : ''}</div>${hud(chip(`🔎 ${T('Осталось', 'Залишилось', 'Left')}: <b class="rg-left">${targets}</b>`, 'warn'), chip(`✕ <b class="rg-miss">0</b>`, 'bad'))}<div class="mstage rg-stage">${bg}<div class="rg-pick" style="grid-template-columns:repeat(${cols},1fr)">${Array.from({ length: n }, (_, i) => `<button class="rg-pc" data-i="${i}">${cell(i, tg.has(i))}</button>`).join('')}</div></div>`;
   const left = api.body.querySelector('.rg-left');
   api.body.querySelectorAll('.rg-pc').forEach((b) => b.addEventListener('pointerdown', () => {
     if (api.ended || b.classList.contains('ok')) return;
     const i = +b.dataset.i;
     if (tg.has(i)) { got++; b.classList.add('ok'); b.innerHTML = done(i); api.sfx('hit'); left.textContent = targets - got; if (got >= targets) finish(); }
-    else { miss++; b.classList.add('miss'); api.sfx('err'); api.shake(b); api.addTime(-1.5); if (wrongNote) note(api, wrongNote, false); setTimeout(() => b.classList.remove('miss'), 400); }
+    else { miss++; api.body.querySelector('.rg-miss').textContent = miss; b.classList.add('miss'); api.sfx('err'); api.shake(b); api.addTime(-1.5); if (wrongNote) note(api, wrongNote, false); setTimeout(() => b.classList.remove('miss'), 400); }
   }));
   function finish() { if (api.ended) return; api.end({ score: clamp(got / targets - miss * 0.08, 0, 1) }); }
 }

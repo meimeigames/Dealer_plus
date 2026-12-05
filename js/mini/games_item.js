@@ -3,8 +3,9 @@ import { T, L } from '../core/i18n.js';
 import { esc, clamp, shuffleR, rint, pickR, chance, shade } from '../core/util.js';
 import { renderItem } from '../ui/art.js';
 import { DEFECTS, CAT_DEFECTS, TESTS, MODEL } from '../data/catalog.js';
-import { defectName } from '../game/items.js';
+import { defectName, itemTitle } from '../game/items.js';
 import { svgPoint, h } from './engine.js';
+import { chip, hud, tapKey } from './kit.js';
 import { upLevel, stat } from '../game/player.js';
 import { viewsOf, viewLabel, defectView } from '../data/views.js';
 
@@ -27,6 +28,7 @@ function inspect(api, { item, time = 30 }) {
   const used = new Set();
   const seen = new Set();
   let found = 0;
+  const fndUp = () => { const e = api.body.querySelector('.fnd'); if (e) e.textContent = found; };
   const phone = item.cat === 'phones' && views.includes('bottom');
   const hint = phone
     ? T('Сбоку жмите кнопки и лоток SIM, снизу — разъём, динамик, винты.', 'Збоку тисніть кнопки й лоток SIM, знизу — розʼєм, динамік, гвинти.', 'Sides: buttons and SIM tray. Bottom: port, speaker, screws.')
@@ -34,7 +36,7 @@ function inspect(api, { item, time = 30 }) {
   api.body.innerHTML = `
     <div class="seg vseg">${views.map((v, i) => `<button class="${i ? '' : 'on'}" data-view="${v}">${esc(L(viewLabel(item, v)))}</button>`).join('')}</div>
     <div class="mstage" style="display:flex;align-items:center;justify-content:center;overflow:hidden"><div class="ins-wrap" style="height:100%;max-height:380px;max-width:100%;aspect-ratio:1;border-radius:16px;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.45)"></div></div>
-    <div class="mhint" style="font-size:13px;margin:6px 2px">${hint}<small class="att">${T('Попыток', 'Спроб', 'Attempts')}: ${attempts}</small></div>
+    <div class="mhint" style="font-size:13px;margin:6px 2px">${hint}</div>${hud(chip(`🔍 <b class="att">${T('Попыток', 'Спроб', 'Attempts')}: ${attempts}</b>`, 'warn'), chip(`🧩 ${T('найдено', 'знайдено', 'found')} <b class="fnd">0</b>`, 'ok'))}
     <div class="tools" style="flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;scrollbar-width:none">${tests.map((t) => `<button data-test="${t}" style="flex:none">${TESTS[t][3]} ${esc(L(TESTS[t]))}</button>`).join('')}</div>
     <button class="btn dark block done" style="margin-top:6px">${T('Всё в порядке', 'Все гаразд', 'All good')}</button>`;
   const wrap = api.body.querySelector('.ins-wrap');
@@ -58,7 +60,7 @@ function inspect(api, { item, time = 30 }) {
     setTimeout(() => c.remove(), ok ? 1500 : 600);
   }
   function label(text, ok) { const d = h('div', 'toast ' + (ok ? 'g' : 'r'), esc(text)); d.style.cssText = 'position:absolute;left:50%;top:12%;transform:translateX(-50%);z-index:4;white-space:normal;max-width:88%;text-align:center'; api.body.appendChild(d); setTimeout(() => d.remove(), 1700); }
-  const reveal = (code) => { const d = item.defects.find((x) => x.c === code && !x.known); if (!d) return false; d.known = true; found++; return true; };
+  const reveal = (code) => { const d = item.defects.find((x) => x.c === code && !x.known); if (!d) return false; d.known = true; found++; fndUp(); return true; };
   const inside = (p, r, pad = 6) => p.x >= r.x - pad && p.x <= r.x + r.w + pad && p.y >= r.y - pad && p.y <= r.y + r.h + pad;
   function onTap(ev) {
     if (api.ended) return;
@@ -93,7 +95,7 @@ function inspect(api, { item, time = 30 }) {
         const opened = item.defects.some((d) => (d.c === 'nonorig' || d.c === 'battery' || d.c === 'faceid') && !d.known);
         if (opened && chance(0.55 + upLevel('expert') * 0.1)) {
           const d = item.defects.find((x) => ['nonorig', 'battery', 'faceid'].includes(x.c) && !x.known);
-          d.known = true; found++;
+          d.known = true; found++; fndUp();
           label(T(`Шлицы винтов сорваны — телефон вскрывали. Похоже: ${defectName(d.c)}.`, `Шліци гвинтів зірвані — телефон розкривали. Схоже: ${defectName(d.c)}.`, `Stripped screw heads — it has been opened. Likely: ${defectName(d.c)}.`), false); api.sfx('ok'); api.flash(true);
         } else { label(T('Винты родные, следов вскрытия нет.', 'Гвинти рідні, слідів розкриття немає.', 'Original screws, never opened.'), true); api.sfx('tick'); }
       }
@@ -101,7 +103,7 @@ function inspect(api, { item, time = 30 }) {
     }
     const box = R.box;
     const hit = findable.find((d) => !d.known && defectView(item, d, views) === view && Math.hypot(p.x - (box.x + d.x * box.w), p.y - (box.y + d.y * box.h)) < Math.max(36, Math.min(box.w, box.h) * 0.16));
-    if (hit) { hit.known = true; found++; api.sfx('ok'); api.flash(true); ring(svg, box.x + hit.x * box.w, box.y + hit.y * box.h, true); label(defectName(hit.c), true); setTimeout(draw, 350); }
+    if (hit) { hit.known = true; found++; fndUp(); api.sfx('ok'); api.flash(true); ring(svg, box.x + hit.x * box.w, box.y + hit.y * box.h, true); label(defectName(hit.c), true); setTimeout(draw, 350); }
     else { attempts--; att.textContent = `${T('Попыток', 'Спроб', 'Attempts')}: ${attempts}`; api.sfx('err'); ring(svg, p.x, p.y, false); if (attempts <= 0) finish(false); }
   }
   api.body.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => { view = b.dataset.view; api.body.querySelectorAll('.seg button').forEach((x) => x.classList.toggle('on', x === b)); draw(); }));
@@ -137,7 +139,7 @@ function legit(api, { item }) {
   const serial = `${String.fromCharCode(65 + (item.seed % 26))}${String.fromCharCode(65 + ((item.seed >> 3) % 26))}${item.seed % 90 + 10}‑${String(item.seed).padStart(6, '7').slice(-6)}`;
   const kinds = shuffleR(['logo', 'serial', 'stitch', 'color', 'weight']);
   api.setTime(40);
-  api.body.innerHTML = `<div class="mhint">${T('Сравните деталь с эталоном. Совпадает?', 'Порівняйте деталь з еталоном. Збігається?', 'Compare with the reference. Does it match?')}<small class="rnd"></small></div><div class="mstage lg"></div><div class="btns"><button class="btn red" data-ans="0">✕ ${T('Отличается', 'Відрізняється', 'Different')}</button><button class="btn green" data-ans="1">✓ ${T('Совпадает', 'Збігається', 'Matches')}</button></div>`;
+  api.body.innerHTML = `<div class="mhint">${T('Сравните деталь с эталоном. Совпадает?', 'Порівняйте деталь з еталоном. Збігається?', 'Compare with the reference. Does it match?')}</div>${hud(chip(`🔎 <b class="rnd"></b>`), chip(`🏷 ${esc(item ? itemTitle(item) : '')}`))}<div class="mstage lg"></div><div class="btns"><button class="btn red" data-ans="0">✕ ${T('Отличается', 'Відрізняється', 'Different')}</button><button class="btn green" data-ans="1">✓ ${T('Совпадает', 'Збігається', 'Matches')}</button></div>`;
   const stage = api.body.querySelector('.lg');
   const panel = (label, inner) => `<div class="card" style="margin-bottom:10px"><div class="small m mb">${label}</div>${inner}</div>`;
   function show() {
@@ -172,17 +174,17 @@ function legit(api, { item }) {
 // ---------------------------------------------------------------- SCREWS (tap in order)
 function screws(api, { n = 6, time = 14, label }) {
   api.setTime(time, () => api.end({ score: hit / n }));
-  api.body.innerHTML = `<div class="mhint">${label || T('Открутите винты по порядку: 1 → ' + n, 'Відкрутіть гвинти по порядку: 1 → ' + n, 'Unscrew in order: 1 → ' + n)}</div><div class="mstage"><div style="position:absolute;inset:6% 18%;border-radius:36px;background:linear-gradient(160deg,#2a2f3a,#141820);border:2px solid #3a4252"></div></div>`;
+  api.body.innerHTML = `<div class="mhint">${label || T('Открутите винты по порядку: 1 → ' + n, 'Відкрутіть гвинти по порядку: 1 → ' + n, 'Unscrew in order: 1 → ' + n)}</div>${hud(chip(`🔩 <b class="sc-n">0</b>/${n}`), chip(`🪛 1 → ${n}`, 'ok'))}<div class="mstage"><div class="it-phone"></div></div>`;
   const st = api.body.querySelector('.mstage');
   let hit = 0;
   const pos = [];
   for (let i = 0; i < n; i++) { let x, y, tries = 0; do { x = rint(24, 76); y = rint(12, 88); tries++; } while (pos.some((p) => Math.hypot(p.x - x, p.y - y) < 16) && tries < 50); pos.push({ x, y }); }
   pos.forEach((p, i) => {
-    const b = h('button', '', `<span style="font-weight:900">${i + 1}</span>`);
-    b.style.cssText = `position:absolute;left:${p.x}%;top:${p.y}%;transform:translate(-50%,-50%);width:50px;height:50px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#e8eaee,#7a808a);color:#111;border:3px solid #5a606a`;
+    const b = h('button', 'it-screw', `<span>${i + 1}</span>`);
+    b.style.cssText = `left:${p.x}%;top:${p.y}%`;
     b.addEventListener('pointerdown', () => {
       if (api.ended) return;
-      if (i === hit) { hit++; b.style.transition = 'transform .25s, opacity .25s'; b.style.transform = 'translate(-50%,-50%) rotate(-270deg) scale(.4)'; b.style.opacity = '0'; api.sfx('hit'); if (hit === n) api.end({ score: clamp(0.6 + api.time / time, 0, 1) }); }
+      if (i === hit) { hit++; api.body.querySelector('.sc-n').textContent = hit; b.style.transition = 'transform .25s, opacity .25s'; b.style.transform = 'translate(-50%,-50%) rotate(-270deg) scale(.4)'; b.style.opacity = '0'; api.sfx('hit'); if (hit === n) api.end({ score: clamp(0.6 + api.time / time, 0, 1) }); }
       else { api.addTime(-2); api.sfx('err'); api.shake(b); }
     });
     st.appendChild(b);
@@ -192,7 +194,7 @@ function screws(api, { n = 6, time = 14, label }) {
 // ---------------------------------------------------------------- SCRUB (rub dirt off)
 function scrub(api, { time = 12, label, item }) {
   api.setTime(time, () => finish());
-  api.body.innerHTML = `<div class="mhint">${label || T('Ототрите грязь пальцем', 'Відтріть бруд пальцем', 'Rub the dirt off')}<small class="pc">0%</small></div><div class="mstage"><div class="sc-img" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center"></div><canvas style="position:absolute;inset:0;width:100%;height:100%;touch-action:none"></canvas></div>`;
+  api.body.innerHTML = `<div class="mhint">${label || T('Ототрите грязь пальцем', 'Відтріть бруд пальцем', 'Rub the dirt off')}</div>${hud(chip(`🧽 <b class="pc">0%</b>`, 'ok'), chip(`✨ ${T('до 90%', 'до 90%', 'to 90%')}`))}<div class="mstage"><div class="sc-img" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center"></div><canvas style="position:absolute;inset:0;width:100%;height:100%;touch-action:none"></canvas></div>`;
   const st = api.body.querySelector('.mstage');
   if (item) { const r = renderItem(item, { bg: false, view: 'front' }); st.querySelector('.sc-img').innerHTML = r.svg; st.querySelector('svg').style.cssText = 'width:90%;height:90%'; }
   const cv = st.querySelector('canvas');
@@ -216,15 +218,16 @@ function scrub(api, { time = 12, label, item }) {
 function timing(api, { rounds = 3, label, speed = 1.3, zone = 0.22, title }) {
   let r = 0, hits = 0, perfect = 0, pos = 0, dir = 1;
   let z0 = 0, zw = zone;
-  api.body.innerHTML = `<div class="mhint">${label || T('Нажмите, когда стрелка в зелёной зоне', 'Натисніть, коли стрілка в зеленій зоні', 'Tap when the needle is in the green zone')}<small class="rr"></small></div><div class="mstage" style="display:flex;flex-direction:column;justify-content:center;gap:18px"><div class="needle-track"><div class="zone"></div><div class="zone perfect"></div><div class="ndl"></div></div><button class="btn block" style="min-height:120px;font-size:22px;border-radius:24px">${T('ЖМИ!', 'ТИСНИ!', 'TAP!')}</button></div>`;
+  api.body.innerHTML = `<div class="mhint">${label || T('Нажмите, когда стрелка в зелёной зоне', 'Натисніть, коли стрілка в зеленій зоні', 'Tap when the needle is in the green zone')}</div>${hud(chip(`🎯 <b class="rr"></b>`), chip(`✅ <b class="tm-h">0</b>`, 'ok'), chip(`💎 <b class="tm-p">0</b>`, 'warn'))}<div class="mstage it-timing"><div class="needle-track"><div class="zone"></div><div class="zone perfect"></div><div class="ndl"></div></div><div class="it-scale">${'<i></i>'.repeat(11)}</div></div>${tapKey(`👆 ${T('ЖМИ!', 'ТИСНИ!', 'TAP!')}`, 'it-tap')}`;
   const zoneEl = api.body.querySelector('.zone'), pz = api.body.querySelector('.zone.perfect'), ndl = api.body.querySelector('.ndl');
   function newZone() { zw = Math.max(0.08, zone - r * 0.03); z0 = Math.random() * (1 - zw); zoneEl.style.left = z0 * 100 + '%'; zoneEl.style.width = zw * 100 + '%'; pz.style.left = (z0 + zw * 0.35) * 100 + '%'; pz.style.width = zw * 0.3 * 100 + '%'; api.body.querySelector('.rr').textContent = `${r + 1} / ${rounds}`; }
   api.onTick((dt) => { pos += dir * dt * speed * (1 + r * 0.15); if (pos > 1) { pos = 1; dir = -1; } if (pos < 0) { pos = 0; dir = 1; } ndl.style.left = pos * 100 + '%'; });
-  api.body.querySelector('.btn').addEventListener('pointerdown', () => {
+  api.body.querySelector('.it-tap').addEventListener('pointerdown', () => {
     if (api.ended) return;
     const inZ = pos >= z0 && pos <= z0 + zw;
     const perf = pos >= z0 + zw * 0.35 && pos <= z0 + zw * 0.65;
     if (inZ) { hits++; if (perf) perfect++; api.flash(true); api.sfx(perf ? 'cash' : 'ok'); } else { api.flash(false); api.sfx('err'); }
+    api.body.querySelector('.tm-h').textContent = hits; api.body.querySelector('.tm-p').textContent = perfect;
     r++;
     if (r >= rounds) api.end({ score: (hits + perfect * 0.25) / (rounds * 1.25) * (hits === rounds ? 1.05 : 1), perfect });
     else newZone();
@@ -235,7 +238,7 @@ function timing(api, { rounds = 3, label, speed = 1.3, zone = 0.22, title }) {
 // ---------------------------------------------------------------- ALIGN (drag a part into place)
 function align(api, { time = 12, label }) {
   api.setTime(time, () => finish());
-  api.body.innerHTML = `<div class="mhint">${label || T('Перетащите деталь точно на место', 'Перетягніть деталь точно на місце', 'Drag the part exactly into place')}</div><div class="mstage"><div class="tgt" style="position:absolute;left:30%;top:20%;width:40%;height:52%;border:3px dashed #2ef2a0;border-radius:24px"></div><div class="pc" style="position:absolute;left:8%;top:62%;width:40%;height:52%;border-radius:24px;background:linear-gradient(160deg,#4a5a7a,#1a2030);border:2px solid #8aa;touch-action:none;transform:rotate(${rint(-14, 14)}deg)"></div></div><button class="btn block done">${T('Установить', 'Встановити', 'Install')}</button>`;
+  api.body.innerHTML = `<div class="mhint">${label || T('Перетащите деталь точно на место', 'Перетягніть деталь точно на місце', 'Drag the part exactly into place')}</div>${hud(chip(`✋ ${T('тащите', 'тягніть', 'drag')}`), chip(`🎯 ${T('точно в рамку', 'точно в рамку', 'into the frame')}`, 'ok'))}<div class="mstage"><div class="tgt it-tgt" style="position:absolute;left:30%;top:20%;width:40%;height:52%"></div><div class="pc it-part" style="position:absolute;left:8%;top:62%;width:40%;height:52%;touch-action:none;transform:rotate(${rint(-14, 14)}deg)"></div></div>${tapKey(`🔧 ${T('Установить', 'Встановити', 'Install')}`, 'done')}`;
   const st = api.body.querySelector('.mstage'), pc = api.body.querySelector('.pc'), tgt = api.body.querySelector('.tgt');
   let drag = null;
   pc.addEventListener('pointerdown', (e) => { const r = pc.getBoundingClientRect(); drag = { dx: e.clientX - r.left, dy: e.clientY - r.top }; pc.setPointerCapture(e.pointerId); });
@@ -251,7 +254,7 @@ function wires(api, { n = 4, time = 15, label }) {
   const right = shuffleR(cols);
   let sel = null, done = 0, mistakes = 0;
   api.setTime(time, () => api.end({ score: done / n - mistakes * 0.1 }));
-  api.body.innerHTML = `<div class="mhint">${label || T('Соедините контакты одного цвета', 'Зʼєднайте контакти одного кольору', 'Connect matching colours')}</div><div class="mstage"><svg class="wsvg" style="position:absolute;inset:0;width:100%;height:100%"></svg><div class="wl" style="position:absolute;left:4%;top:0;bottom:0;display:flex;flex-direction:column;justify-content:space-around"></div><div class="wr" style="position:absolute;right:4%;top:0;bottom:0;display:flex;flex-direction:column;justify-content:space-around"></div></div>`;
+  api.body.innerHTML = `<div class="mhint">${label || T('Соедините контакты одного цвета', 'Зʼєднайте контакти одного кольору', 'Connect matching colours')}</div>${hud(chip(`🔌 ${T('тяните провод к такому же цвету', 'тягніть дріт до такого ж кольору', 'drag a wire to the same colour')}`))}<div class="mstage it-wires"><svg class="wsvg" style="position:absolute;inset:0;width:100%;height:100%"></svg><div class="wl" style="position:absolute;left:4%;top:0;bottom:0;display:flex;flex-direction:column;justify-content:space-around"></div><div class="wr" style="position:absolute;right:4%;top:0;bottom:0;display:flex;flex-direction:column;justify-content:space-around"></div></div>`;
   const st = api.body.querySelector('.mstage'), svg = api.body.querySelector('.wsvg');
   const mk = (c, side) => { const b = h('button'); b.style.cssText = `width:56px;height:44px;border-radius:12px;background:${c};border:3px solid #0008`; b.dataset.c = c; b.dataset.side = side; return b; };
   cols.forEach((c) => api.body.querySelector('.wl').appendChild(mk(c, 'L')));
@@ -274,7 +277,7 @@ function color(api, { time = 20, label }) {
   const tgt = [rint(30, 225), rint(30, 225), rint(30, 225)];
   const cur = [128, 128, 128];
   api.setTime(time, () => finish());
-  api.body.innerHTML = `<div class="mhint">${label || T('Подберите оттенок краски', 'Підберіть відтінок фарби', 'Match the paint colour')}</div><div class="mstage" style="display:flex;flex-direction:column;gap:12px;justify-content:center"><div class="row" style="gap:10px"><div class="grow center"><div class="small m">${T('Цель', 'Ціль', 'Target')}</div><div style="height:90px;border-radius:16px;background:rgb(${tgt})"></div></div><div class="grow center"><div class="small m">${T('Ваша краска', 'Ваша фарба', 'Yours')}</div><div class="mine" style="height:90px;border-radius:16px;background:rgb(${cur})"></div></div></div>${['R', 'G', 'B'].map((k, i) => `<label class="small m">${k}<input type="range" min="0" max="255" value="128" data-i="${i}" style="accent-color:${['#ff5468', '#2ef2a0', '#4da3ff'][i]}"></label>`).join('')}</div><button class="btn block done">${T('Покрасить', 'Пофарбувати', 'Paint')}</button>`;
+  api.body.innerHTML = `<div class="mhint">${label || T('Подберите оттенок краски', 'Підберіть відтінок фарби', 'Match the paint colour')}</div>${hud(chip(`🎨 R · G · B`), chip(`👀 ${T('сравните на глаз', 'порівняйте на око', 'match by eye')}`))}<div class="mstage it-color" style="display:flex;flex-direction:column;gap:12px;justify-content:center"><div class="row" style="gap:10px"><div class="grow center"><div class="small m">${T('Цель', 'Ціль', 'Target')}</div><div class="it-sw" style="background:rgb(${tgt})"></div></div><div class="grow center"><div class="small m">${T('Ваша краска', 'Ваша фарба', 'Yours')}</div><div class="mine it-sw" style="background:rgb(${cur})"></div></div></div>${['R', 'G', 'B'].map((k, i) => `<label class="small m">${k}<input type="range" min="0" max="255" value="128" data-i="${i}" style="accent-color:${['#ff5468', '#2ef2a0', '#4da3ff'][i]}"></label>`).join('')}</div>${tapKey(`🖌 ${T('Покрасить', 'Пофарбувати', 'Paint')}`, 'done')}`;
   api.body.querySelectorAll('input').forEach((inp) => inp.addEventListener('input', () => { cur[+inp.dataset.i] = +inp.value; api.body.querySelector('.mine').style.background = `rgb(${cur})`; }));
   api.body.querySelector('.done').addEventListener('click', finish);
   function finish() { if (api.ended) return; const d = Math.hypot(tgt[0] - cur[0], tgt[1] - cur[1], tgt[2] - cur[2]); api.end({ score: clamp(1 - d / 140, 0, 1) }); }
@@ -290,7 +293,7 @@ function hack(api, { tries = 4, label }) {
   let left = tries + Math.floor(upLevel('expert') / 2);
   api.setTime(45, () => api.end({ score: 0, title: T('Таймаут', 'Таймаут', 'Timeout') }), { optional: true });
   const hex = () => '0x' + rint(4096, 65535).toString(16).toUpperCase();
-  api.body.innerHTML = `<div class="termbox" style="margin-bottom:10px"><span class="hl">&gt; Phone Lab v2.6</span><br>${label || T('Подбери ключ прошивки. Подсказка: число совпавших букв на своих местах.', 'Підбери ключ прошивки. Підказка: кількість збігів букв на своїх місцях.', 'Find the firmware key. Hint: letters matching in place.')}<br><span class="dim lg-log"></span></div><div class="pad-grid" style="grid-template-columns:1fr 1fr 1fr">${pool.map((w) => `<button class="mono" data-w="${w}"><span class="dim tiny">${hex()}</span><br>${w}</button>`).join('')}</div><div class="mhint mono tries">${T('Попыток', 'Спроб', 'Tries')}: ${'▮'.repeat(left)}</div>`;
+  api.body.innerHTML = `<div class="termbox" style="margin-bottom:10px"><span class="hl">&gt; Phone Lab v2.6</span><br>${label || T('Подбери ключ прошивки. Подсказка: число совпавших букв на своих местах.', 'Підбери ключ прошивки. Підказка: кількість збігів букв на своїх місцях.', 'Find the firmware key. Hint: letters matching in place.')}<br><span class="dim lg-log"></span></div><div class="pad-grid" style="grid-template-columns:1fr 1fr 1fr">${pool.map((w) => `<button class="mono" data-w="${w}"><span class="dim tiny">${hex()}</span><br>${w}</button>`).join('')}</div>${hud(chip(`<span class="tries">${T('Попыток', 'Спроб', 'Tries')}: ${'▮'.repeat(left)}</span>`, 'warn'))}`;
   const logEl = api.body.querySelector('.lg-log');
   api.body.querySelectorAll('[data-w]').forEach((b) => b.addEventListener('click', () => {
     if (api.ended || b.disabled) return;
@@ -310,8 +313,8 @@ function pack(api, { time = 8 }) {
   const n = 24;
   let popped = 0;
   api.setTime(time, () => api.end({ score: popped / n }));
-  api.body.innerHTML = `<div class="mhint">${T('Упакуйте посылку: лопайте пупырки!', 'Запакуйте посилку: лускайте пухирці!', 'Pack it: pop the bubble wrap!')}</div><div class="pad-grid" style="grid-template-columns:repeat(4,1fr);flex:1">${Array.from({ length: n }, () => `<button style="border-radius:50%;aspect-ratio:1;background:radial-gradient(circle at 35% 35%,#ffffffcc,#b9d8f066);border:2px solid #cfe6ff55"></button>`).join('')}</div>`;
-  api.body.querySelectorAll('.pad-grid button').forEach((b) => b.addEventListener('pointerdown', () => { if (b.disabled || api.ended) return; b.disabled = true; b.style.background = '#2a3440'; b.style.transform = 'scale(.85)'; popped++; api.sfx('hit'); if (popped === n) api.end({ score: 1 }); }));
+  api.body.innerHTML = `<div class="mhint">${T('Упакуйте посылку: лопайте пупырки!', 'Запакуйте посилку: лускайте пухирці!', 'Pack it: pop the bubble wrap!')}</div>${hud(chip(`🫧 <b class="pk-n">0</b>/${n}`, 'ok'))}<div class="pad-grid it-wrap" style="grid-template-columns:repeat(4,1fr);flex:1">${Array.from({ length: n }, () => `<button class="it-bub"></button>`).join('')}</div>`;
+  api.body.querySelectorAll('.pad-grid button').forEach((b) => b.addEventListener('pointerdown', () => { if (b.disabled || api.ended) return; b.disabled = true; b.classList.add('pop'); popped++; api.body.querySelector('.pk-n').textContent = popped; api.sfx('hit'); if (popped === n) api.end({ score: 1 }); }));
 }
 
 export const ITEM_GAMES = { inspect, legit, screws, scrub, timing, align, wires, color, hack, pack, screen: align, solder: timing, dent: timing };

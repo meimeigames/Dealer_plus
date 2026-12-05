@@ -30,7 +30,7 @@ export const JOBS = [
   { id: 'sorter', n: ['Сортировщик маркетплейса', 'Сортувальник маркетплейсу', 'Marketplace sorter'], co: ['Склад маркетплейса', 'Склад маркетплейсу', 'Marketplace hub'], pay: 18, game: 'sort', req: { level: 2 }, icon: '🏷', d: ['Раскидывай посылки по зонам.', 'Розкидай посилки по зонах.', 'Sort parcels into the right zones.'], sched: ['Ночные смены', 'Нічні зміни', 'Night shifts'] },
   { id: 'guard', n: ['Охранник ТЦ', 'Охоронець ТЦ', 'Mall security'], co: ['ЧОП «Щит»', 'ЧОП «Щит»', 'Shield Security'], pay: 19, game: 'guard', req: { level: 2 }, icon: '🛡', d: ['Лови воров на камерах.', 'Лови злодіїв на камерах.', 'Catch shoplifters on CCTV.'], sched: ['Сутки/трое', 'Доба/три', '24/72'] },
   { id: 'tech', n: ['Мастер по ремонту телефонов', 'Майстер з ремонту телефонів', 'Phone repair tech'], co: ['Сервис «Смарт‑Док»', 'Сервіс «Смарт‑Док»', 'SmartDoc Service'], pay: 25, game: 'screws', req: { level: 3, repairs: 5 }, icon: '🔧', d: ['Чини телефоны клиентов. Опыт ремонта обязателен.', 'Лагодь телефони клієнтів. Досвід ремонту обовʼязковий.', 'Fix customer phones. Repair experience required.'], sched: ['5/2', '5/2', '5/2'] },
-  { id: 'photographer', n: ['Предметный фотограф', 'Предметний фотограф', 'Product photographer'], co: ['Студия «Кадр»', 'Студія «Кадр»', 'Frame Studio'], pay: 27, game: 'photo', req: { level: 3 }, icon: '📸', d: ['Снимай товары для карточек маркетплейса: центр, свет, резкость. Качает навык дизайна.', 'Знімай товари для карток маркетплейсу: центр, світло, різкість. Прокачує навичку дизайну.', 'Shoot products for marketplace cards: centre, light, focus. Trains design skill.'], sched: ['Студия, 5/2', 'Студія, 5/2', 'Studio, 5/2'] },
+  { id: 'photographer', n: ['Предметный фотограф', 'Предметний фотограф', 'Product photographer'], co: ['Студия «Кадр»', 'Студія «Кадр»', 'Frame Studio'], pay: 27, game: 'studio', req: { level: 3 }, icon: '📸', d: ['Снимай товары для карточек маркетплейса: центр, свет, резкость. Качает навык дизайна.', 'Знімай товари для карток маркетплейсу: центр, світло, різкість. Прокачує навичку дизайну.', 'Shoot products for marketplace cards: centre, light, focus. Trains design skill.'], sched: ['Студия, 5/2', 'Студія, 5/2', 'Studio, 5/2'] },
   { id: 'appraiser', n: ['Оценщик в ломбарде', 'Оцінювач у ломбарді', 'Pawn shop appraiser'], co: ['Ломбард «Золотой»', 'Ломбард «Золотий»', 'Golden Pawn'], pay: 24, game: 'appraise', req: { level: 4, sold: 10 }, icon: '💍', d: ['Оценивай вещи клиентов точно.', 'Оцінюй речі клієнтів точно.', 'Appraise customers’ items accurately.'], sched: ['5/2', '5/2', '5/2'] },
   { id: 'forkop', n: ['Водитель погрузчика', 'Водій навантажувача', 'Forklift operator'], co: ['Склад «Логист»', 'Склад «Логіст»', 'Logist Warehouse'], pay: 22, game: 'align', req: {}, icon: '🏗', d: ['Ставь поддоны точно на место. Нужно удостоверение водителя погрузчика.', 'Став піддони точно на місце. Потрібне посвідчення водія навантажувача.', 'Set pallets down precisely. Needs a forklift licence.'], sched: ['Сменный', 'Змінний', 'Shifts'] },
   { id: 'carcourier', n: ['Курьер на авто', 'Курʼєр на авто', 'Car courier'], co: ['Доставка «Быстро»', 'Доставка «Швидко»', 'Rapid Delivery'], pay: 24, game: 'taxi', req: { level: 2 }, icon: '🚐', d: ['Развози заказы на машине компании. Нужны права категории B.', 'Розвозь замовлення авто компанії. Потрібні права категорії B.', 'Deliver orders in a company car. Needs a car licence.'], sched: ['Гибкий', 'Гнучкий', 'Flexible'] },
@@ -54,16 +54,16 @@ export const JOB_GAMES = {
   cleaner: ['mop', 'wash', 'catch'], flyers: ['flyers', 'whack', 'swipe'], courier: ['chute', 'courier', 'route'], loader: ['lift', 'rhythm', 'catch'],
   cashier: ['scan', 'cashier', 'change'], barista: ['brew', 'recipe', 'pancake'], waiter: ['tray', 'brew', 'recipe'], pizza: ['pizza', 'pancake', 'tray'],
   carwash: ['wash', 'mop'], picker: ['chute', 'scan', 'lift'], sorter: ['chute', 'sort', 'swipe'], guard: ['guard', 'whack'],
-  tech: ['screws', 'code', 'simon'], photographer: ['photo', 'spot'], appraiser: ['appraise', 'scale', 'spot'], forkop: ['forks', 'align', 'lift'],
+  tech: ['screws', 'code', 'simon'], photographer: ['studio', 'spot'], appraiser: ['appraise', 'scale', 'spot'], forkop: ['forks', 'align', 'lift'],
   carcourier: ['taxi', 'route', 'chute'], skipper: ['dock', 'timing'], taxi: ['taxi', 'route'], dev: ['code', 'compose', 'simon'],
-  legit: ['spot', 'appraise', 'photo'], auctioneer: ['tapRace', 'memory', 'change'], manager: ['scan', 'memory', 'change'],
+  legit: ['spot', 'appraise', 'studio'], auctioneer: ['tapRace', 'memory', 'change'], manager: ['scan', 'memory', 'change'],
 };
 export const shiftGame = (job) => shiftPlan(job)[0];
 // the next shift's two tasks are rolled in advance so the job card can show them
 export function shiftPlan(job = jobById(G.s.job.cur)) {
   if (!job) return [];
   const j = G.s.job, l = JOB_GAMES[job.id] || [job.game];
-  if (!j.plan || j.plan.job !== job.id) {
+  if (!j.plan || j.plan.job !== job.id || j.plan.g.some((g) => !l.includes(g))) { // re-roll a plan from an older task list
     const a = Math.random() < 0.7 ? l[0] : pickR(l);
     const rest = l.filter((g) => g !== a);
     j.plan = { job: job.id, g: [a, rest.length ? pickR(rest) : a] };
@@ -285,7 +285,7 @@ export const GIGS = [
   { id: 'wash', n: ['Помыть машину соседу', 'Помити машину сусідові', 'Wash a neighbour’s car'], pay: 9, game: 'wash', cd: 220 },
   { id: 'cleanup', n: ['Генеральная уборка у соседки', 'Генеральне прибирання в сусідки', 'Deep-clean a neighbour’s flat'], pay: 10, game: 'mop', cd: 260 },
   { id: 'banquet', n: ['Официант на банкете', 'Офіціант на банкеті', 'Banquet waiter'], pay: 13, game: 'tray', cd: 280 },
-  { id: 'shoot', n: ['Сфоткать товары продавцу с Оликса', 'Сфоткати товари продавцю з Олікса', 'Shoot products for a seller'], pay: 11, game: 'photo', cd: 260 },
+  { id: 'shoot', n: ['Сфоткать товары продавцу с Оликса', 'Сфоткати товари продавцю з Олікса', 'Shoot products for a seller'], pay: 11, game: 'studio', cd: 260 },
   { id: 'ads', n: ['Написать объявления для соседей', 'Написати оголошення для сусідів', 'Write ads for neighbours'], pay: 7, game: 'compose', cd: 200 },
 ];
 for (const g of GIGS) g.cd = wt(g.cd);

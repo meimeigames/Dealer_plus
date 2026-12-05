@@ -8,7 +8,8 @@ import { RNG } from '../core/rng.js';
 import { MODEL } from '../data/catalog.js';
 import { renderItem } from '../ui/art.js';
 
-const hint = (t, sub = '') => `<div class="mhint">${t}${sub ? `<small>${sub}</small>` : ''}</div>`;
+// the task on a card; its live numbers as a chip under it
+const hint = (t, sub = '') => `<div class="mhint">${t}</div>${sub ? `<div class="sg-hud"><span class="sg-chip">${sub}</span></div>` : ''}`;
 
 // ---------------------------------------------------------------- LSHOOT
 function lshoot(api, { item, pts }) {

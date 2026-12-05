@@ -1,6 +1,7 @@
 // Going out in the city. Places sit on the city map; you walk (or take the bus, a taxi, your own car) there and back in
-// real minutes: 3–7 min on foot depending on the distance, −20 % by bus (with a pass) or taxi (pricey), −50 % by car
-// (needs a driving licence). A few outings a day: leaving home starts an outing, a chain home → A → B → home is one.
+// real minutes: 3 min on foot, 2 by bus (with a pass), 1 by taxi (pricey), instantly by your own car (needs a driving
+// licence). 10 outings a day, up to 30 with the Stamina upgrade: leaving home starts an outing, a chain
+// home → A → B → home is one.
 // While you are out the phone still works, but selling (listings, the Shade drop, channel posts) is only possible
 // from home. Meeting a buyer in person is a dot on the map: walk there, meet, walk on.
 import { G, emit } from '../core/state.js';
@@ -9,11 +10,13 @@ import { RNG } from '../core/rng.js';
 import { uid, clamp } from '../core/util.js';
 import { countryOf } from '../data/world.js';
 import { nicePrice } from '../core/money.js';
-import { notify, spend, charge, stat } from './player.js';
+import { notify, spend, charge, stat, upLevel } from './player.js';
 import { useEnergy, hasEnergy, noNeeds } from './needs.js';
 import { docState } from './jobs.js';
 
-export const OUT_PER_DAY = 4;
+// outings a day: 10, each Stamina level adds 4 (30 at the top)
+export const OUT_BASE = 10;
+export const outPerDay = () => OUT_BASE + upLevel('stamina') * 4;
 const KM_PER_UNIT = 0.16; // map units (0–100) → km: the whole city is ~16–22 km across
 export const PLACE_DEFS = [
   { id: 'home', x: 14, y: 84, e: '🏠', n: ['Дом', 'Дім', 'Home'] },
@@ -29,10 +32,10 @@ export const PLACE_DEFS = [
   { id: 'realty', x: 86, y: 16, e: '🏢', n: ['Агентство недвижимости', 'Агенція нерухомості', 'Realty agency'] },
 ];
 export const MODES = {
-  walk: { ic: '🚶', n: ['Пешком', 'Пішки', 'On foot'], k: 1, en: 3 },
-  bus: { ic: '🚌', n: ['Автобус', 'Автобус', 'Bus'], k: 0.8, en: 2 },
-  taxi: { ic: '🚕', n: ['Такси', 'Таксі', 'Taxi'], k: 0.8, en: 1 },
-  car: { ic: '🚗', n: ['Своя машина', 'Своє авто', 'Own car'], k: 0.5, en: 1 },
+  walk: { ic: '🚶', n: ['Пешком', 'Пішки', 'On foot'], min: 3, en: 3 },
+  bus: { ic: '🚌', n: ['Автобус', 'Автобус', 'Bus'], min: 2, en: 2 },
+  taxi: { ic: '🚕', n: ['Такси', 'Таксі', 'Taxi'], min: 1, en: 1 },
+  car: { ic: '🚗', n: ['Своя машина', 'Своє авто', 'Own car'], min: 0, en: 1 },
 };
 
 export function cityState() {
@@ -48,7 +51,7 @@ export const atHome = () => { const st = cityState(); return !st.walk && !st.at;
 export const hereId = () => cityState().at; // place id (or meet id) where you are, null at home / on the way
 export const isAt = (id) => cityState().at === id && !cityState().walk;
 export const walking = () => cityState().walk;
-export function outingsLeft() { const st = cityState(); if (st.outDay !== today()) return OUT_PER_DAY; return Math.max(0, OUT_PER_DAY - st.outN); }
+export function outingsLeft() { const st = cityState(); if (st.outDay !== today()) return outPerDay(); return Math.max(0, outPerDay() - st.outN); }
 
 // the places of the current city (each city shifts them a little, so maps differ)
 export function places() {
@@ -71,9 +74,8 @@ const hasCar = () => G.s.inv.some((i) => i.cat === 'cars' && !i.shop && !i.liste
 export const hasLicence = () => docState('license') === 'ready';
 export function trip(id, modeId) {
   const km = kmBetween(herePoint(), placeById(id) || herePoint());
-  const walkMin = clamp(Math.round(3 + 4 * Math.min(1, km / 15)), 3, 7);
   const m = MODES[modeId];
-  const mins = Math.max(1, Math.round(walkMin * m.k));
+  const mins = m.min; // the same anywhere in town: 3 on foot, 2 by bus, 1 by taxi, 0 by car
   const w = Math.max(0.35, countryOf(G.s.player.city).wage), cur = countryOf(G.s.player.city).cur;
   const price = modeId === 'taxi' ? nicePrice((5 + km * 1.3) * w, cur) : modeId === 'car' ? Math.round(km * 0.09 * 100) / 100 : 0;
   let why = '';
@@ -105,7 +107,7 @@ export function goTo(id, modeId = 'walk') {
   const tr = trip(id, modeId);
   if (tr.why) return { ok: false, msg: tr.why };
   const leaving = atHome();
-  if (leaving && outingsLeft() <= 0) return { ok: false, msg: T(`Сегодня вы уже выходили ${OUT_PER_DAY} раза — хватит на сегодня, отдохните до завтра`, `Сьогодні ви вже виходили ${OUT_PER_DAY} рази — на сьогодні досить, відпочиньте до завтра`, `You have been out ${OUT_PER_DAY} times today — rest until tomorrow`) };
+  if (leaving && outingsLeft() <= 0) return { ok: false, msg: T(`Сегодня вы уже выходили ${outPerDay()} раз — хватит на сегодня, отдохните до завтра (Улучшения → Выносливость: больше выходов)`, `Сьогодні ви вже виходили ${outPerDay()} разів — на сьогодні досить, відпочиньте до завтра (Покращення → Витривалість: більше виходів)`, `You have been out ${outPerDay()} times today — rest until tomorrow (Upgrades → Stamina: more outings)`) };
   if (!noNeeds() && !hasEnergy(tr.energy)) return { ok: false, msg: T('Нет сил идти — поешьте или поспите', 'Немає сил іти — поїжте або поспіть', 'Too tired to go — eat or sleep') };
   if (tr.price > 0 && modeId === 'taxi' && !spend(tr.price, 'transport', T(`Такси: ${placeName(id)}`, `Таксі: ${placeName(id)}`, `Taxi: ${placeName(id)}`))) return { ok: false, msg: T('Не хватает на такси', 'Не вистачає на таксі', 'Not enough for a taxi') };
   if (tr.price > 0 && modeId === 'car') charge(tr.price, 'transport', T('Бензин', 'Бензин', 'Fuel'));
@@ -114,20 +116,22 @@ export function goTo(id, modeId = 'walk') {
   const fp = herePoint();
   st.walk = { from: st.at || 'home', fx: fp.x, fy: fp.y, to: id, mode: modeId, start: s.t, until: s.t + tr.mins, km: tr.km };
   st.at = null;
+  if (!tr.mins) arrive(st); // your own car: you are there at once
   emit('city');
   return { ok: true, mins: tr.mins };
+}
+function arrive(st) {
+  const to = st.walk.to;
+  st.walk = null;
+  st.at = to === 'home' ? null : to;
+  const p = placeById(to);
+  notify('map', to === 'home' ? T('Вы дома', 'Ви вдома', 'You are home') : T('Вы на месте', 'Ви на місці', 'You have arrived'), to === 'home' ? T('Снова можно продавать', 'Знову можна продавати', 'You can sell again') : `${p?.e || ''} ${p ? L(p.n) : ''}`, { go: ['map'], silent: true });
+  emit('city');
 }
 // every game minute: arrivals and buyers who stopped waiting at a meeting spot
 export function cityTick() {
   const s = G.s, st = cityState();
-  if (st.walk && s.t >= st.walk.until) {
-    const to = st.walk.to;
-    st.walk = null;
-    st.at = to === 'home' ? null : to;
-    const p = placeById(to);
-    notify('map', to === 'home' ? T('Вы дома', 'Ви вдома', 'You are home') : T('Вы на месте', 'Ви на місці', 'You have arrived'), to === 'home' ? T('Снова можно продавать', 'Знову можна продавати', 'You can sell again') : `${p?.e || ''} ${p ? L(p.n) : ''}`, { go: ['map'], silent: true });
-    emit('city');
-  }
+  if (st.walk && s.t >= st.walk.until) arrive(st);
   const before = st.meets.length;
   st.meets = st.meets.filter((m) => (m.until > s.t && !m.done) || st.at === m.id || st.walk?.to === m.id);
   if (st.meets.length !== before) emit('city');

@@ -102,7 +102,7 @@ export function assembleGame(api, { cpuName = 'CPU', hasGpu = true, nvme = false
     const d = typeof cur.d === 'function' ? cur.d() : cur.d, st = typeof cur.stage === 'function' ? cur.stage() : cur.stage;
     api.body.innerHTML = `<div class="proc"><div class="phd"><h3>${step + 1}/${steps.length} · ${esc(cur.h)}</h3><p class="pdesc">${esc(d)}</p></div><div class="pstage pcb-stage">${st}</div><div class="pctl">${cur.ctl}</div></div>`;
     api.body.querySelectorAll('[data-v]').forEach((b) => b.addEventListener('click', () => {
-      if (api.ended) return;
+      if (api.ended || !cur) return; // a second tap after the step already moved on
       const r = cur.multi ? cur.multi(b.dataset.v, b) : cur.pick(b.dataset.v);
       if (r === null) return;
       if (r === 'retry') { api.sfx('err'); api.flash(false); api.shake(b); return; }

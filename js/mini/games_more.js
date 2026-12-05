@@ -8,7 +8,8 @@ import { h } from './engine.js';
 import { renderItem } from '../ui/art.js';
 
 const stage = (api, html, cls = '') => { api.body.innerHTML = html; return api.body.querySelector('.mstage') || api.body; };
-const hint = (t, sub = '') => `<div class="mhint">${t}${sub ? `<small>${sub}</small>` : ''}</div>`;
+// the task on a card; its live numbers (round, tries, shots) as chips under it
+const hint = (t, sub = '') => `<div class="mhint">${t}</div>${sub ? `<div class="sg-hud"><span class="sg-chip">${sub}</span></div>` : ''}`;
 
 // ---------------------------------------------------------------- PHOTO: shoot a listing photo in focus
 function photo(api, { item, shots = 3 }) {
@@ -79,7 +80,7 @@ function swipe(api, { n = 14 }) {
   const left = [KINDS[rule[0]], KINDS[rule[1]]];
   let i = 0, ok = 0, cur, sx = 0;
   api.setTime(26);
-  api.body.innerHTML = hint(T('Свайп влево или вправо — по правилу сверху.', 'Свайп уліво або вправо — за правилом зверху.', 'Swipe left or right following the rule.'), `<span class="cnt">0</span>/${n}`) + `<div class="row between" style="font-weight:700;margin-bottom:8px"><span>⬅ ${left.map((k) => k[1] + ' ' + k[0]).join(', ')}</span><span>${KINDS.filter((k) => !left.includes(k)).map((k) => k[1] + ' ' + k[0]).join(', ')} ➡</span></div><div class="mstage swfield"><div class="parcel"></div></div><div class="btns"><button class="btn dark" data-d="l">⬅</button><button class="btn dark" data-d="r">➡</button></div>`;
+  api.body.innerHTML = hint(T('Свайп влево или вправо — по правилу сверху.', 'Свайп уліво або вправо — за правилом зверху.', 'Swipe left or right following the rule.'), `<span class="cnt">0</span>/${n}`) + `<div class="row between" style="font-weight:700;margin-bottom:8px"><span>⬅ ${left.map((k) => k[1] + ' ' + k[0]).join(', ')}</span><span>${KINDS.filter((k) => !left.includes(k)).map((k) => k[1] + ' ' + k[0]).join(', ')} ➡</span></div><div class="mstage swfield"><div class="parcel"></div></div><div class="btns"><button class="sg-hold sm" data-d="l">⬅</button><button class="sg-hold sm" data-d="r">➡</button></div>`;
   const field = api.body.querySelector('.swfield'), card = field.querySelector('.parcel'), cnt = api.body.querySelector('.cnt');
   const next = () => { cur = pickR(KINDS); card.innerHTML = `<div style="font-size:60px">${cur[1]}</div><b>${cur[0]}</b><small>#${rint(10000, 99999)}</small>`; card.style.transform = ''; };
   const decide = (d) => {
