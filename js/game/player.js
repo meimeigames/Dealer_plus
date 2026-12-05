@@ -7,6 +7,7 @@ import { T, L } from '../core/i18n.js';
 import { uid, clamp, sum } from '../core/util.js';
 import { itemValue, sizeUnits, isVehicle, itemTitle } from './items.js';
 import { day } from './economy.js';
+import { perk } from './perks.js';
 
 // ---------------------------------------------------------------- notifications & log
 export function log(tag, text) {
@@ -77,7 +78,7 @@ function pushHist(amt, kind, note) {
 export const xpNeed = (lvl) => Math.round(60 * Math.pow(lvl, 1.75));
 export function addXP(n) {
   const s = G.s;
-  s.xp += Math.round(n);
+  s.xp += Math.round(n * (1 + perk('xp')));
   let up = false;
   while (s.xp >= xpNeed(s.level)) { s.xp -= xpNeed(s.level); s.level++; up = true; }
   if (up) { emit('levelup', s.level); log('lvl', T(`Новый уровень ${s.level}!`, `Новий рівень ${s.level}!`, `Level up: ${s.level}!`)); }
@@ -142,7 +143,7 @@ export const houseDef = (id = G.s?.house.type) => HOUSING.find((h) => h.id === i
 
 export function capacity() {
   const s = G.s;
-  let c = houseDef().store + upLevel('storage') * 8;
+  let c = houseDef().store + upLevel('storage') * 8 + perk('store'); // warehouse jobs let you keep a few shelves there
   for (const p of s.props) if (p.kind === 'warehouse') c += p.cap || 150;
   return c;
 }

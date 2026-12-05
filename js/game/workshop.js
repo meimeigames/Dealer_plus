@@ -11,6 +11,7 @@ import { TOOLS, CONS, PART_NAMES, MODEL_PART_CATS, QUALITY, partPrice, partKey, 
 import { earn, removeItem } from './player.js';
 import { wt } from '../core/wait.js';
 import { expertDone } from './legit.js';
+import { perk } from './perks.js';
 
 const base = (it) => modelValue(modelOf(it));
 // the quick fix plays the most characteristic step of the full recipe, not a generic "drag the part"
@@ -38,7 +39,7 @@ export function addPart(key, q, n = 1) {
 }
 export function takePart(key, q) { const p = store()[key]; if (!p || !p[q]) return false; p[q]--; if (!p.orig && !p.copy && !p.used) delete store()[key]; return true; }
 export function buyPart(it, kind, q) {
-  const price = partPrice(it.m, kind, q);
+  const price = partPrice(it.m, kind, q) * (1 - perk('parts')); // a repair-shop job buys parts at trade price
   if (!spend(price, 'repair', `${L(PART_NAMES[kind])} · ${L(QUALITY[q].n)}`)) return false;
   addPart(partKey(it.m, kind), q);
   stat('partsBought');

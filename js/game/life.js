@@ -12,6 +12,7 @@ import { day } from './economy.js';
 import { noNeeds } from './needs.js';
 import { wt } from '../core/wait.js';
 import { callAudit, taxMult } from './bankdesk.js';
+import { perk } from './perks.js';
 
 export const FOOD = [
   { id: 'shawarma', n: ['Шаурма у метро', 'Шаурма біля метро', 'Street shawarma'], price: 3, food: 30, energy: 0, icon: '🌯', junk: 1, risk: 0.04 },
@@ -25,7 +26,7 @@ export const FOOD = [
   { id: 'meds', n: ['Аптека: таблетки от желудка', 'Аптека: пігулки від шлунка', 'Pharmacy: stomach pills'], price: 4, food: 0, energy: 0, icon: '💊', meds: true },
 ];
 export const isSick = () => !!(G.s?.sick && G.s.sick.until > G.s.t);
-export const foodPrice = (f) => f.price * countryOf(G.s.player.city).wage * 0.9 + f.price * 0.1;
+export const foodPrice = (f) => (f.price * countryOf(G.s.player.city).wage * 0.9 + f.price * 0.1) * (f.meds ? 1 : 1 - perk('food')); // staff discount at food jobs
 export function eat(f) {
   const s = G.s;
   if (f.home && s.house.type === 'none') return { ok: false, msg: T('Негде готовить — нужно жильё', 'Ніде готувати — потрібне житло', 'Nowhere to cook — get a home') };

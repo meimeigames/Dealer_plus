@@ -13,6 +13,7 @@ import { DISTRICTS, maxValForLevel } from './market.js';
 import { useEnergy } from './needs.js';
 import { noteHotSale, dealCheck } from './hot.js';
 import { wt } from '../core/wait.js';
+import { perk } from './perks.js';
 
 // ---------------------------------------------------------------- free stuff
 export function freeFeed() {
@@ -110,12 +111,15 @@ export function pawnShop() {
   }
   return s.pawn;
 }
+// an appraiser knows the colleagues at other pawn shops: staff price
+export const pawnPrice = (p) => Math.round(p.price * (1 - perk('pawn')) * 100) / 100;
 export function buyPawn(p) {
   if (p.sold) return { ok: false };
   if (!canStore(p.item)) return { ok: false, msg: T('Нет места', 'Немає місця', 'No space') };
-  if (!spend(p.price, 'buy', itemTitle(p.item))) return { ok: false, msg: T('Не хватает денег', 'Не вистачає грошей', 'Not enough money') };
+  const price = pawnPrice(p);
+  if (!spend(price, 'buy', itemTitle(p.item))) return { ok: false, msg: T('Не хватает денег', 'Не вистачає грошей', 'Not enough money') };
   p.sold = true;
-  addItem(p.item, p.price, 'pawn');
+  addItem(p.item, price, 'pawn');
   stat('bought'); addXP(5);
   return { ok: true };
 }

@@ -22,7 +22,7 @@ import { listings, findListing, priceFor, perDayOf, moveInCost, rentListing, mov
 import { PROPS, propPrice, propRent, acquireProp, releaseProp } from '../game/business.js';
 import { tripOptions, startTrip, inTransit } from '../game/travel.js';
 import { regionMult } from '../game/economy.js';
-import { pawnShop, buyPawn } from '../game/sources.js';
+import { pawnShop, buyPawn, pawnPrice } from '../game/sources.js';
 import { pawnSell, charisma } from '../game/sell.js';
 import { advance } from '../game/sim.js';
 import { cityName } from './common.js';
@@ -693,7 +693,7 @@ function pawnMain() {
   const tabs = `<div class="seg"><button class="${PW.tab === 'buy' ? 'on' : ''}" data-a="pt" data-v="buy">${T('Купить', 'Купити', 'Buy')}</button><button class="${PW.tab === 'sell' ? 'on' : ''}" data-a="pt" data-v="sell">${T('Сдать', 'Здати', 'Pawn')}</button></div>`;
   if (PW.tab === 'buy') {
     const p = pawnShop();
-    return tabs + `<p class="p">${T('Невыкупленные вещи. Ломбард сам всё проверил — дефекты указаны честно.', 'Невикуплені речі. Ломбард усе перевірив — дефекти вказано чесно.', 'Unredeemed items, all defects disclosed.')} ⟳ <span data-cd="${p.refreshAt}"></span></p><div class="tiles">${p.items.filter((x) => !x.sold).map((x) => `<div class="tile" data-a="pbuy2" data-v="${x.id}"><div class="img">${img(x.item, { tilt: true })}</div><div class="pr">${fmt(x.price)}</div><div class="nm">${esc(itemTitle(x.item))}</div><div class="ct">${esc(itemSub(x.item))}</div>${tags(x.item)}</div>`).join('')}</div>`;
+    return tabs + `<p class="p">${T('Невыкупленные вещи. Ломбард сам всё проверил — дефекты указаны честно.', 'Невикуплені речі. Ломбард усе перевірив — дефекти вказано чесно.', 'Unredeemed items, all defects disclosed.')} ⟳ <span data-cd="${p.refreshAt}"></span></p><div class="tiles">${p.items.filter((x) => !x.sold).map((x) => `<div class="tile" data-a="pbuy2" data-v="${x.id}"><div class="img">${img(x.item, { tilt: true })}</div><div class="pr">${pawnPrice(x) < x.price ? `<s class="m" style="font-size:12px">${fmt(x.price)}</s> ` : ""}${fmt(pawnPrice(x))}</div><div class="nm">${esc(itemTitle(x.item))}</div><div class="ct">${esc(itemSub(x.item))}</div>${tags(x.item)}</div>`).join('')}</div>`;
   }
   const items = s.inv.filter((i) => !i.shop && !i.listed);
   return tabs + `<p class="p">${T('Мгновенные деньги: ломбард платит около половины рыночной цены.', 'Миттєві гроші: ломбард платить близько половини ринкової ціни.', 'Instant cash at about half market value.')}</p>` + (items.length ? items.map((it) => row(it, `<button class="btn xs" data-a="psell" data-v="${it.id}">${fmt(itemValue(it, s.player.city, 'known') * 0.48)}</button>`, esc(itemSub(it)), '', '')).join('') : empty('archive', T('Нечего сдать', 'Нічого здати', 'Nothing to pawn')));
@@ -704,7 +704,7 @@ export const pawnApp = {
   views: { main: () => (isAt('pawn') ? pawnMain() : `<div class="card">💍 ${T('В ломбард нужно прийти лично: Карта → Ломбард.', 'До ломбарду треба прийти особисто: Мапа → Ломбард.', 'Go to the pawn shop in person: Map → Pawn shop.')}</div><button class="btn block mt" data-a="open" data-v="map">🗺 ${T('Открыть карту', 'Відкрити мапу', 'Open the map')}</button>`) },
   actions: {
     pt: (v) => { PW.tab = v; rerender(); },
-    pbuy2: async (id) => { if (!isAt('pawn')) return toast(T('Купить можно только в самом ломбарде', 'Купити можна лише в самому ломбарді', 'Only at the pawn shop itself'), 'r'); const x = pawnShop().items.find((y) => y.id === id); if (!x || !(await confirmBox(itemTitle(x.item), fmt(x.price), T('Купить', 'Купити', 'Buy')))) return; const r = buyPawn(x); toast(r.ok ? T('Куплено!', 'Куплено!', 'Bought!') : r.msg, r.ok ? 'g' : 'r'); if (r.ok) sfx('cash'); rerender(); },
+    pbuy2: async (id) => { if (!isAt('pawn')) return toast(T('Купить можно только в самом ломбарде', 'Купити можна лише в самому ломбарді', 'Only at the pawn shop itself'), 'r'); const x = pawnShop().items.find((y) => y.id === id); if (!x || !(await confirmBox(itemTitle(x.item), fmt(pawnPrice(x)), T('Купить', 'Купити', 'Buy')))) return; const r = buyPawn(x); toast(r.ok ? T('Куплено!', 'Куплено!', 'Bought!') : r.msg, r.ok ? 'g' : 'r'); if (r.ok) sfx('cash'); rerender(); },
     psell: async (id, el, ev) => { ev?.stopPropagation(); if (!isAt('pawn')) return toast(T('Сдать вещь можно только в самом ломбарде', 'Здати річ можна лише в самому ломбарді', 'Only at the pawn shop itself'), 'r'); const it = getItem(id); if (!(await confirmBox(T('Сдать в ломбард?', 'Здати в ломбард?', 'Pawn it?'), esc(itemTitle(it))))) return; const v = pawnSell(id); sfx('cash'); toast(`+${fmt(v)}`, 'g'); rerender(); },
   },
 };

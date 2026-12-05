@@ -30,12 +30,13 @@ import { ACC_GAMES } from './mini/games_acc.js';
 import { REPAIR_GAMES } from './mini/repair_games.js';
 import { FREE_GAMES } from './mini/games_free.js';
 import { LEGIT_GAMES } from './mini/games_legit.js';
+import { SHIFT_GAMES } from './mini/games_shift.js';
 import { itemSVG } from './ui/art.js';
 import { itemTitle, itemSub } from './game/items.js';
 import { unlockAudio, sfx } from './ui/sfx.js';
 import { blockCard } from './game/bankdesk.js';
 
-registerGames({ ...ITEM_GAMES, ...WORK_GAMES, ...MORE_GAMES, ...LAB_GAMES, ...LIFE_GAMES, ...PC_GAMES, ...ACC_GAMES, ...REPAIR_GAMES, ...FREE_GAMES, ...LEGIT_GAMES });
+registerGames({ ...ITEM_GAMES, ...WORK_GAMES, ...MORE_GAMES, ...LAB_GAMES, ...LIFE_GAMES, ...PC_GAMES, ...ACC_GAMES, ...REPAIR_GAMES, ...FREE_GAMES, ...LEGIT_GAMES, ...SHIFT_GAMES });
 window.GR = { G }; // debug handle
 registerApps(APPS, DOCK);
 

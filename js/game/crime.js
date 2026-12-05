@@ -11,6 +11,7 @@ import { countryOf } from '../data/world.js';
 import { fmt } from '../core/money.js';
 import { charge, notify, log, stat, canAfford } from './player.js';
 import { dv } from './difficulty.js';
+import { perk } from './perks.js';
 
 export const CRIMES = {
   wallet: { n: ['Присвоение найденного', 'Привласнення знайденого', 'Keeping found property'], jail: [90, 150], fine: [20, 60], sev: 1 },
@@ -49,7 +50,7 @@ export function arrest(kind, extra = {}) {
   const s = G.s, c = CRIMES[kind] || CRIMES.fraud;
   const r = new RNG(`arrest|${s.id}|${kind}|${s.t}`);
   const wage = Math.max(0.5, countryOf(s.player.city).wage);
-  const fine = Math.round(r.float(c.fine[0], c.fine[1]) * wage + (extra.fine || 0));
+  const fine = Math.round((r.float(c.fine[0], c.fine[1]) * wage + (extra.fine || 0)) * (1 - perk('fine'))); // a security guard knows the right people
   // extra.mins fixes the time in the cell. The numbers are «seconds of the original 1 s = 1 min clock», i.e. 180 =
   // 3 real minutes; rt() turns real minutes into game minutes, so a cell lasts the same few real minutes at any
   // clock speed (it used to grow 5× when the game day was slowed down to 2 hours)

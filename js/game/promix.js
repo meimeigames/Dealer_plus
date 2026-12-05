@@ -17,6 +17,7 @@ import { spend, earn, stat, addXP, addItem, removeItem, getItem, notify, freeSpa
 import { deliveryTime, shipFee, shipKm, maxValForLevel } from './market.js';
 import { BOXES } from './sources.js';
 import { wt } from '../core/wait.js';
+import { perk } from './perks.js';
 
 const O = (ru, uk, en) => [ru, uk, en];
 export const shopName = () => countryOf(G.s.player.city).apps.marketplace[0];
@@ -138,7 +139,8 @@ export const storeCosts = (x) => {
   const comm = Math.round(x.price * 0.03 * 100) / 100;
   const ship = shipFee(x.imp ? 1500 : shipKm(G.s.player.city, x.id));
   const duty = x.imp ? Math.round(x.price * 0.15 * 100) / 100 : 0;
-  return { comm, ship, duty, total: x.price + comm + ship + duty };
+  const disc = Math.round(x.price * perk('pmx') * 100) / 100; // marketplace warehouse staff discount
+  return { comm, ship, duty, disc, total: x.price - disc + comm + ship + duty };
 };
 export const storeEta = (x) => deliveryTime(x.imp ? 'szx' : G.s.player.city, G.s.player.city) * (x.imp ? 2 : 1);
 const snap = (it) => ({ ...JSON.parse(JSON.stringify(it)), id: it.id + '_pic' });

@@ -13,6 +13,7 @@ import { VEHICLE_CATS, DEFECTS } from '../data/catalog.js';
 import { itemValue, itemTitle, defectName } from './items.js';
 import { spend, stat, addXP, upLevel, notify } from './player.js';
 import { wt } from '../core/wait.js';
+import { perk } from './perks.js';
 
 const O = (ru, uk, en) => [ru, uk, en];
 // [id, icon, name, kind of comparison, what a difference means ('fake' or defect codes), x%, y% on the photo, extra]
@@ -153,10 +154,10 @@ export function applySelf(it, pts, answers, quals) {
 
 // ---------------------------------------------------------------- paid checks
 const val = (it) => itemValue(it, G.s.player.city, 'known');
-export const aiCost = (it) => Math.max(3, val(it) * 0.012);
+export const aiCost = (it) => (perk('ai') ? 0 : Math.max(3, val(it) * 0.012)); // legit checkers get the boutique's subscription
 // LegitAI: judges by your photos; clear photos and a cheap fake → almost always right, a replica fools it more often
 export function aiCheck(it, q) {
-  if (!spend(aiCost(it), 'service', 'LegitAI')) return { ok: false, msg: T('Не хватает денег', 'Не вистачає грошей', 'Not enough money') };
+  if (aiCost(it) && !spend(aiCost(it), 'service', 'LegitAI')) return { ok: false, msg: T('Не хватает денег', 'Не вистачає грошей', 'Not enough money') };
   const acc = clamp(0.66 + q * 0.27 - (it.fake === 2 ? 0.14 : 0), 0.5, 0.96);
   const truth = it.fake ? 'fake' : 'orig';
   const v = Math.random() < acc ? truth : truth === 'fake' ? 'orig' : 'fake';

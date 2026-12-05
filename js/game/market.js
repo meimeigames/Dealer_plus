@@ -13,6 +13,7 @@ import { canStore, addItem, spend, stat, addXP, upLevel, notify, log, luggageCap
 import { day } from './economy.js';
 import { useEnergy, hasEnergy } from './needs.js';
 import { wt } from '../core/wait.js';
+import { perk } from './perks.js';
 
 export const FEED_REFRESH = () => rt(5); // the feed refreshes every 5 real minutes
 export const DISTRICTS = [
@@ -135,7 +136,8 @@ export function pickupInfo(l) {
 // courier price grows with the distance (within the city 3–25 km by the seller's district, between cities the real
 // distance), big things cost more; plus the platform's safe‑deal fee of 1.5 %
 export const shipKm = (fromCity, key = '') => { const s = G.s; if (fromCity && fromCity !== s.player.city) return distanceKm(fromCity, s.player.city); let h = 7; for (const ch of String(key)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return 3 + (h % 23); };
-export const shipFee = (km, big = false) => Math.round(((big ? 18 : 2.4) + km * (big ? 0.35 : 0.035)) * 100) / 100;
+// couriers ship through their own company at a staff rate
+export const shipFee = (km, big = false) => Math.round(((big ? 18 : 2.4) + km * (big ? 0.35 : 0.035)) * (1 - perk('ship')) * 100) / 100;
 export function deliveryFee(l) { return Math.round((shipFee(shipKm(l.city, l.id), isVehicle(l.item)) + l.price * 0.015) * 100) / 100; }
 export function deliveryTime(cityFrom, cityTo, big) {
   const base = cityFrom === cityTo ? 150 : 420;

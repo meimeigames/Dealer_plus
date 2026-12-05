@@ -45,6 +45,16 @@ export async function smoke() {
     const it = G.s.inv[0];
     sell.listItem(it.id, 'classifieds', l.price * 0.9, true);
     jobs.apply('flyers');
+    // every job: a planned two-task shift, its report, perks and the staff deal
+    for (const j of jobs.JOBS) {
+      G.s.job.cur = j.id; G.s.job.rank = 2; G.s.job.bad = 0; G.s.job.plan = null; G.s.money = 50000;
+      const plan = jobs.shiftPlan(j);
+      if (plan.length !== 2) throw new Error('bad shift plan for ' + j.id);
+      const rep = jobs.finishShift([0.95, 0.92], plan);
+      if (!(rep.total > 0) || rep.stars.length !== 2) throw new Error('bad shift report for ' + j.id);
+      if (jobs.lootOffer()) jobs.buyLoot();
+    }
+    G.s.job.cur = null;
     src.freeFeed(); src.pawnShop(); src.auctions(); fin.numbersMarket();
     // marketplace: a product card, a bulk lot, the gift of the day and the specials
     const sx = pmx.storeFeed().items[0]; if (!pmx.buyStore(sx.id).ok) throw new Error('store buy failed');
