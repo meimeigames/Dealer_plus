@@ -62,7 +62,7 @@ export function playMini(name, opts = {}) {
       cancelAnimationFrame(raf);
       res = { score: 0, ...res };
       res.score = clamp(res.score || 0, 0, 1);
-      if (res.quit && !opts.showQuit) return close(res);
+      if ((res.quit && !opts.showQuit) || opts.noResult) return close(res);
       const good = res.score >= (opts.pass ?? 0.6);
       sfx(good ? 'win' : 'lose');
       const panel = document.createElement('div');

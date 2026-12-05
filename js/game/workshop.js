@@ -1,8 +1,8 @@
 // Workshop: repairs (DIY minigames or paid master), cleaning, diagnostics, authentication, grading, phone lab.
 import { G, emit } from '../core/state.js';
 import { T, L } from '../core/i18n.js';
-import { uid, clamp, chance, rnd } from '../core/util.js';
-import { DEFECTS, LOCKS, MODEL } from '../data/catalog.js';
+import { uid, clamp, chance, rnd, rint } from '../core/util.js';
+import { DEFECTS, LOCKS, MODEL, CAT_DEFECTS, VEHICLE_CATS } from '../data/catalog.js';
 import { itemValue, itemTitle, modelOf, defectName } from './items.js';
 import { getItem, spend, stat, addXP, upLevel, notify, log } from './player.js';
 import { fmt } from '../core/money.js';
@@ -10,6 +10,7 @@ import { modelValue } from '../data/catalog.js';
 import { TOOLS, CONS, PART_NAMES, MODEL_PART_CATS, QUALITY, partPrice, partKey, recipeFor, PART_BROKEN_BY } from '../data/parts.js';
 import { earn, removeItem } from './player.js';
 import { wt } from '../core/wait.js';
+import { expertDone } from './legit.js';
 
 const base = (it) => modelValue(modelOf(it));
 // the quick fix plays the most characteristic step of the full recipe, not a generic "drag the part"
@@ -82,11 +83,16 @@ export function diyWithParts(it, code, quality, partQ) {
   for (const c of n.r.cons) takePart('c:' + c, 'orig');
   if (n.key && !takePart(n.key, partQ)) return { ok: false };
   stat('repairs');
-  if (quality < 0.35) {
-    it.cond = clamp(it.cond - 4, 1, 100);
-    addXP(3); emit('inv');
-    return { ok: false, botched: true, msg: n.key ? T('Не получилось — запчасть испорчена', 'Не вийшло — запчастину зіпсовано', 'Botched — the part is ruined') : T('Не получилось, расходники ушли впустую', 'Не вийшло, витратні матеріали пішли марно', 'Botched, supplies wasted') };
+  const roll = homeRoll(quality, n.r.steps);
+  if (roll !== 'ok') {
+    gainRxp(0.6); addXP(3);
+    // a plain failure keeps the part half the time; a damaging one also hurts the item
+    if (roll === 'fail' && n.key && chance(0.5)) addPart(n.key, partQ);
+    const dmg = roll === 'damage' ? damageItem(it) : null;
+    emit('inv');
+    return { ok: false, botched: true, damaged: roll === 'damage', msg: roll === 'damage' ? T(`Неудача: сорвалась рука — ${dmg ? defectName(dmg).toLowerCase() : 'вещь пострадала'}`, `Невдача: зірвалася рука — ${dmg ? defectName(dmg).toLowerCase() : 'річ постраждала'}`, `Failed: your hand slipped — ${dmg ? defectName(dmg).toLowerCase() : 'the item got damaged'}`) : n.key ? T('Не получилось. Опыта прибавилось, но деталь, может, и не пережила', 'Не вийшло. Досвіду додалося, але деталь, можливо, не пережила', 'Didn’t work. You learned something; the part may not have survived') : T('Не получилось, расходники ушли впустую', 'Не вийшло, витратні матеріали пішли марно', 'Didn’t work, supplies wasted') };
   }
+  gainRxp(1.5);
   if (partQ === 'used' && chance(0.22)) { addXP(2); emit('inv'); return { ok: false, msg: T('Запчасть с донора оказалась нерабочей', 'Запчастина з донора виявилася неробочою', 'The donor part turned out to be dead') }; }
   fixDefect(it, code, quality);
   if (partQ === 'copy') {
@@ -129,15 +135,50 @@ export function diyRepair(it, code, quality) {
   if (!q) return { ok: false };
   if (!spend(q.parts, 'repair', T('Запчасти', 'Запчастини', 'Parts'))) return { ok: false, msg: T('Не хватает денег на запчасти', 'Не вистачає грошей на запчастини', 'Not enough money for parts') };
   stat('repairs');
-  if (quality < 0.35) {
-    // botched: part wasted, condition drops a bit
-    it.cond = clamp(it.cond - 4, 1, 100);
-    addXP(3);
-    return { ok: false, botched: true, msg: T('Не получилось — запчасть испорчена', 'Не вийшло — запчастину зіпсовано', 'Botched — the part is ruined') };
+  const roll = homeRoll(quality, [q.game]);
+  if (roll !== 'ok') {
+    gainRxp(0.6); addXP(3);
+    const dmg = roll === 'damage' ? damageItem(it) : null;
+    emit('inv');
+    return { ok: false, botched: true, damaged: roll === 'damage', msg: roll === 'damage' ? T(`Неудача: запчасть испорчена, и ${dmg ? defectName(dmg).toLowerCase() : 'вещь пострадала'}`, `Невдача: запчастину зіпсовано, і ${dmg ? defectName(dmg).toLowerCase() : 'річ постраждала'}`, `Failed: the part is ruined and ${dmg ? defectName(dmg).toLowerCase() : 'the item got damaged'}`) : T('Не получилось — запчасть испорчена', 'Не вийшло — запчастину зіпсовано', 'Botched — the part is ruined') };
   }
+  gainRxp(1.5);
   fixDefect(it, code, quality);
   addXP(10 + q.parts / 20);
   return { ok: true };
+}
+
+// ---------------------------------------------------------------- home repair skill: you start as a novice
+const O = (ru, uk, en) => [ru, uk, en];
+export const RRANKS = [{ min: 0, n: O('Новичок', 'Новачок', 'Novice') }, { min: 6, n: O('Любитель', 'Аматор', 'Hobbyist') }, { min: 18, n: O('Умелец', 'Умілець', 'Handy') }, { min: 40, n: O('Мастер', 'Майстер', 'Craftsman') }, { min: 80, n: O('Профи', 'Профі', 'Pro') }];
+export const rxp = () => G.s.rxp || 0;
+export const rLevel = () => RRANKS.filter((r) => rxp() >= r.min).length - 1;
+export const rRank = () => RRANKS[rLevel()];
+export const rNext = () => RRANKS[rLevel() + 1] || null;
+const gainRxp = (n) => { G.s.rxp = +((G.s.rxp || 0) + n).toFixed(1); };
+// home repairs need a basic kit (a jack and stands for vehicles) and must be done at home
+export const baseTool = (it) => (VEHICLE_CATS.includes(it.cat) ? 'lift' : 'screwdrivers');
+// odds before you start; quality from the mini-game moves them a lot
+export function homeOdds(steps = []) {
+  const lv = rLevel(), hands = upLevel('hands');
+  const success = clamp(0.42 + lv * 0.11 + hands * 0.04 + toolBonus(steps), 0.2, 0.95);
+  const damage = clamp(0.42 - lv * 0.08 - hands * 0.03, 0.06, 0.45);
+  // what you can expect if you do the mini-game well
+  return { success, damage, lv, show: Math.round(clamp(success * 0.45 + 0.85 * 0.6 - 0.05, 0.08, 0.97) * 100), dmgShow: Math.round(damage * 100) };
+}
+export function homeRoll(quality, steps) {
+  const o = homeOdds(steps);
+  const p = clamp(o.success * 0.45 + quality * 0.6 - 0.05, 0.08, 0.97);
+  if (Math.random() < p) return 'ok';
+  return Math.random() < o.damage * (1.3 - quality * 0.6) ? 'damage' : 'fail';
+}
+// a slip of the hand: a new visible defect (scratch, dent…) and a worse condition
+function damageItem(it) {
+  const pool = (CAT_DEFECTS[it.cat] || []).filter((c) => !it.defects.some((d) => d.c === c) && DEFECTS[c] && DEFECTS[c].vis !== 'hidden' && DEFECTS[c].sev <= 0.2);
+  const c = pool.length && chance(0.65) ? pool[Math.floor(Math.random() * pool.length)] : null;
+  if (c) it.defects.push({ c, x: rnd(0.3, 0.7), y: rnd(0.3, 0.7), view: DEFECTS[c].view || 'any', known: true });
+  it.cond = clamp(it.cond - rint(6, 14), 1, 100);
+  return c;
 }
 export function fixDefect(it, code, quality = 1) {
   const i = it.defects.findIndex((d) => d.c === code);
@@ -218,6 +259,7 @@ export function workshopTick() {
   for (const r of done) {
     const it = getItem(r.itemId);
     if (!it) continue;
+    if (r.kind === 'auth') expertDone(it);
     if (r.kind === 'fix') { fixDefect(it, r.code, 1); notify('repair', T('Ремонт готов', 'Ремонт готовий', 'Repair done'), `${itemTitle(it)}: ${defectName(r.code)}`); }
     if (r.kind === 'grade') {
       const g = computeGrade(it);

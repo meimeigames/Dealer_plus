@@ -10,13 +10,14 @@ import { go, rerender, toast, confirmBox, ago, openApp, UI } from '../ui/shell.j
 import { img, empty, bar, row, defectList, tags } from '../ui/comp.js';
 import { itemTitle, itemSub, itemValue, defectName, lockName } from '../game/items.js';
 import { getItem, upLevel } from '../game/player.js';
-import { repairQuote, diyRepair, masterRepair, cleanItem, diagCost, diagnose, authCost, paidAuth, gradeCost, sendToGrading, busy, reflash, jailbreak, needs, buyPart, buyCons, buyTool, hasTool, consLeft, consPackPrice, PACK, diyWithParts, toolBonus, dismantle, dismantleYield, sellPart, partSellPrice } from '../game/workshop.js';
+import { repairQuote, diyRepair, masterRepair, cleanItem, diagCost, diagnose, authCost, paidAuth, gradeCost, sendToGrading, busy, reflash, jailbreak, needs, buyPart, buyCons, buyTool, hasTool, consLeft, consPackPrice, PACK, diyWithParts, toolBonus, dismantle, dismantleYield, sellPart, partSellPrice, homeOdds, rRank, rNext, rxp, baseTool } from '../game/workshop.js';
 import { TOOLS, CONS, PART_NAMES, QUALITY, MODEL_PART_CATS, partPrice, RECIPES } from '../data/parts.js';
 import { choose } from '../ui/shell.js';
 import { playMini } from '../mini/engine.js';
 import { legitFlow, regName, regColors } from './common.js';
 import { sfx } from '../ui/sfx.js';
 import { atHome, isAt } from '../game/city.js';
+import { verdictText, canBeFake, profileOf, aiCost, expertCost, vinCost, vinCheck, foundText, isVehicle } from '../game/legit.js';
 
 const GAME_LABEL = {
   screen: ['Установите новый дисплей ровно в рамку', 'Встановіть новий дисплей рівно в рамку', 'Fit the new screen precisely'],
@@ -56,7 +57,7 @@ function repairMain() {
   const s = G.s;
   const active = s.repairs.map((r) => ({ r, it: getItem(r.itemId) })).filter((x) => x.it);
   const fixable = s.inv.filter((i) => !i.shop && (i.defects.some((d) => d.known && (DEFECTS[d.c]?.fix || RECIPES[d.c])) || !i.cleaned || (['cards', 'comics'].includes(i.cat) && !i.grade && !i.sealed)));
-  return `${active.length ? `<h3 class="sub">${T('В работе', 'У роботі', 'In progress')}</h3>` + active.map(({ r, it }) => `<div class="card"><div class="row"><div class="th" style="width:54px;height:54px;border-radius:10px;overflow:hidden">${img(it)}</div><div class="grow"><b>${esc(itemTitle(it))}</b><div class="small m">${r.kind === 'grade' ? T('Грейдинг', 'Грейдинг', 'Grading') : esc(defectName(r.code))} · <span data-cd="${r.done}" data-fmt="long"></span></div><div class="bar mt"><i data-bar-from="${r.start}" data-bar-to="${r.done}"></i></div></div></div></div>`).join('') : ''}
+  return `${active.length ? `<h3 class="sub">${T('В работе', 'У роботі', 'In progress')}</h3>` + active.map(({ r, it }) => `<div class="card"><div class="row"><div class="th" style="width:54px;height:54px;border-radius:10px;overflow:hidden">${img(it)}</div><div class="grow"><b>${esc(itemTitle(it))}</b><div class="small m">${r.kind === 'grade' ? T('Грейдинг', 'Грейдинг', 'Grading') : r.kind === 'auth' ? T('Экспертиза подлинности', 'Експертиза справжності', 'Authentication') : esc(defectName(r.code))} · <span data-cd="${r.done}" data-fmt="long"></span></div><div class="bar mt"><i data-bar-from="${r.start}" data-bar-to="${r.done}"></i></div></div></div></div>`).join('') : ''}
     <h3 class="sub">${T('Можно улучшить', 'Можна покращити', 'Can be improved')}</h3>
     ${fixable.length ? fixable.map((it) => row(it, `<span class="small b">${icon('wrench', 'style="width:18px"')}</span>`, `${esc(itemSub(it))}`, 'go', 'item')).join('') : empty('wrench', T('Нечего чинить', 'Нічого лагодити', 'Nothing to fix'), T('Осмотрите вещи на складе — найдутся скрытые дефекты.', 'Огляньте речі на складі — знайдуться приховані дефекти.', 'Inspect items to reveal hidden issues.'))}`;
 }
@@ -69,6 +70,12 @@ function repairItem(p) {
   const v = itemValue(it, G.s.player.city, 'known');
   let h = `<div class="card row"><div class="th" style="width:90px;height:90px;border-radius:14px;overflow:hidden;flex:none">${img(it)}</div><div class="grow"><b>${esc(itemTitle(it))}</b><div class="small m">${esc(itemSub(it))}</div><div class="small">${T('Оценка', 'Оцінка', 'Value')}: <b>${fmt(v)}</b></div>${tags(it)}</div></div>`;
   if (b) h += `<div class="card warn">${T('Вещь у мастера', 'Річ у майстра', 'Item is at the workshop')}</div>`;
+  if (known.some((d) => repairQuote(it, d.c) || needs(it, d.c))) {
+    const o = homeOdds(), nx = rNext(), bt = baseTool(it);
+    h += `<div class="card rp-skill"><div class="row between"><b>🧰 ${T('Ремонт дома', 'Ремонт удома', 'Home repair')}: ${esc(L(rRank().n))}</b><span class="small m">${nx ? `${Math.floor(rxp())}/${nx.min}` : 'MAX'}</span></div><div class="bar mt"><i style="width:${nx ? Math.min(100, rxp() / nx.min * 100) : 100}%"></i></div>
+      <div class="small mt">${T(`Если сделать аккуратно — выйдет примерно в ${o.show}% случаев. При неудаче ${o.dmgShow}% — сорвётся рука и вещь пострадает.`, `Якщо зробити акуратно — вийде приблизно в ${o.show}% випадків. При невдачі ${o.dmgShow}% — зірветься рука й річ постраждає.`, `Done carefully it works about ${o.show}% of the time. On a failure there’s a ${o.dmgShow}% chance your hand slips and the item gets damaged.`)}</div>
+      <div class="small m">${hasTool(bt) ? '✓' : '✕'} ${TOOLS[bt].icon} ${esc(L(TOOLS[bt].n))} · ${atHome() ? '✓' : '✕'} 🏠 ${T('чинить можно только дома', 'лагодити можна лише вдома', 'repairs are done at home')}</div></div>`;
+  }
   for (const d of known) {
     const q = repairQuote(it, d.c);
     const n = needs(it, d.c);
@@ -85,7 +92,7 @@ function repairItem(p) {
       if (n.r.tool) lines.push(`<div class="row between mt"><span>${TOOLS[n.r.tool].icon} ${esc(L(TOOLS[n.r.tool].n))}</span>${n.toolOk ? `<span class="small g">✓ ${T('есть', 'є', 'owned')}</span>` : `<button class="btn xs dark" data-a="btool" data-v="${n.r.tool}">${T('Купить', 'Купити', 'Buy')} ${fmt(TOOLS[n.r.tool].price)}</button>`}</div>`);
       h += `<div class="small m mt">${T('Этапы', 'Етапи', 'Steps')}: ${esc(stepNames(n.r.steps))}${lines.length ? '' : ' · ' + T('материалы не нужны', 'матеріали не потрібні', 'no supplies needed')}</div>${lines.join('')}`;
     }
-    h += `<div class="btns">${n ? `<button class="btn sm" data-a="diyp" data-v="${it.id}" data-w="${d.c}" ${b || !n.ok ? 'disabled' : ''}>🛠 ${T('Починить самому', 'Полагодити самому', 'Fix it myself')}</button>` : `<button class="btn sm" data-a="diy" data-v="${it.id}" data-w="${d.c}" ${b ? 'disabled' : ''}>🛠 ${T('Сам', 'Сам', 'DIY')} · ${fmt(q.parts)}</button>`}${q ? `<button class="btn sm dark" data-a="master" data-v="${it.id}" data-w="${d.c}" ${b ? 'disabled' : ''}>👨‍🔧 ${fmt(q.master)} · ${dur(q.time)}</button>` : ''}</div></div>`;
+    h += `<div class="btns">${n ? `<button class="btn sm" data-a="diyp" data-v="${it.id}" data-w="${d.c}" ${b || !n.ok ? 'disabled' : ''}>🛠 ${T('Починить самому', 'Полагодити самому', 'Fix it myself')} · ~${homeOdds(n.r.steps).show}%</button>` : `<button class="btn sm" data-a="diy" data-v="${it.id}" data-w="${d.c}" ${b ? 'disabled' : ''}>🛠 ${T('Сам', 'Сам', 'DIY')} · ${fmt(q.parts)} · ~${homeOdds([q.game]).show}%</button>`}${q ? `<button class="btn sm dark" data-a="master" data-v="${it.id}" data-w="${d.c}" ${b ? 'disabled' : ''}>👨‍🔧 ${fmt(q.master)} · ${dur(q.time)}</button>` : ''}</div></div>`;
   }
   if (MODEL_PART_CATS[it.cat] && !it.listed && !b) {
     const y = dismantleYield(it);
@@ -127,15 +134,20 @@ export const repairApp = {
     diy: async (id, el) => {
       const it = getItem(id); const code = el.dataset.w; const q = repairQuote(it, code);
       if (!q) return;
+      if (!atHome()) return toast(T('Чинить самому можно только дома: Карта → Дом', 'Лагодити самому можна лише вдома: Мапа → Дім', 'DIY repairs are done at home: Map → Home'), 'r');
+      if (!hasTool(baseTool(it))) return toast(T(`Нужен инструмент: ${L(TOOLS[baseTool(it)].n)} — вкладка «Инструменты»`, `Потрібен інструмент: ${L(TOOLS[baseTool(it)].n)} — вкладка «Інструменти»`, `You need: ${L(TOOLS[baseTool(it)].n)} — see Tools`), 'r');
       if (G.s.money < q.parts) return toast(T('Не хватает на запчасти', 'Не вистачає на запчастини', 'Can’t afford parts'), 'r');
       const r = await playMini(q.game, { title: `🛠 ${defectName(code)}`, label: GAME_LABEL[q.game] ? L(GAME_LABEL[q.game]) : undefined, item: it, rounds: 3 });
       if (r.quit) return;
       const res = diyRepair(it, code, r.score);
+      sfx(res.ok ? 'win' : 'err');
       toast(res.ok ? T('Отремонтировано!', 'Відремонтовано!', 'Repaired!') : res.msg, res.ok ? 'g' : 'r');
       rerender();
     },
     diyp: async (id, el) => {
       const it = getItem(id); const code = el.dataset.w; const n = needs(it, code);
+      if (!atHome()) return toast(T('Чинить самому можно только дома: Карта → Дом', 'Лагодити самому можна лише вдома: Мапа → Дім', 'DIY repairs are done at home: Map → Home'), 'r');
+      if (!hasTool(baseTool(it))) return toast(T(`Нужен инструмент: ${L(TOOLS[baseTool(it)].n)} — вкладка «Инструменты»`, `Потрібен інструмент: ${L(TOOLS[baseTool(it)].n)} — вкладка «Інструменти»`, `You need: ${L(TOOLS[baseTool(it)].n)} — see Tools`), 'r');
       if (!n?.ok) return toast(T('Не хватает запчастей или инструмента', 'Не вистачає запчастин чи інструменту', 'Missing parts or tools'), 'r');
       let partQ = null;
       if (n.key) {
@@ -176,19 +188,41 @@ export const repairApp = {
 };
 
 // ---------------------------------------------------------------- LEGIT CHECK
-const LEGIT_CATS = ['bags', 'watches', 'sneakers', 'jewelry', 'clothing', 'perfume', 'accessories', 'cards', 'art', 'antiques', 'toys', 'collectibles', 'comics', 'instruments'];
+const LG_F = { v: 'todo' };
 function legitMain() {
-  const items = G.s.inv.filter((i) => LEGIT_CATS.includes(i.cat) && !i.shop);
-  return `<div class="termbox mb"><span class="hl">&gt; LEGIT LAB</span><br>${T('Проверяйте подлинность: логотипы, серийники, швы, цвет и вес. Подделку как оригинал продавать нельзя — будут возвраты и штрафы.', 'Перевіряйте справжність: логотипи, серійники, шви, колір і вагу. Підробку як оригінал продавати не можна.', 'Check logos, serials, stitching, colour and weight. Selling fakes as real brings refunds and fines.')}<br><span class="dim">${T('Навык эксперта', 'Навичка експерта', 'Expert skill')}: ${upLevel('expert')}/5</span></div>
-    ${items.length ? items.map((it) => `<div class="card"><div class="row"><div class="th" style="width:64px;height:64px;border-radius:12px;overflow:hidden;flex:none">${img(it)}</div><div class="grow"><b>${esc(itemTitle(it))}</b><div class="small m">${esc(itemSub(it))}</div>${it.fakeKnown ? (it.fake ? `<span class="tag r">✕ ${T('Подделка', 'Підробка', 'Fake')}</span>` : `<span class="tag g">✓ ${T('Оригинал', 'Оригінал', 'Authentic')}</span>`) : `<span class="tag">❓ ${T('Не проверено', 'Не перевірено', 'Unchecked')}</span>`}</div></div>${!it.fakeKnown ? `<div class="btns"><button class="btn sm" data-a="self" data-v="${it.id}">🔎 ${T('Проверить самому', 'Перевірити самому', 'Check myself')}</button><button class="btn sm dark" data-a="paid" data-v="${it.id}">🏛 ${T('Экспертиза', 'Експертиза', 'Lab')} · ${fmt(authCost(it))}</button></div>` : ''}</div>`).join('') : empty('shield', T('Нечего проверять', 'Нічого перевіряти', 'Nothing to check'), T('Брендовые вещи появятся здесь.', 'Брендові речі зʼявляться тут.', 'Branded items will show here.'))}`;
+  const s = G.s;
+  const all = s.inv.filter((i) => !i.shop);
+  const done = (it) => it.expert || (it.fakeKnown && it.fake);
+  const items = (LG_F.v === 'todo' ? all.filter((it) => !done(it)) : all).sort((a, b) => (a.selfCheck || a.aiCheck ? 1 : 0) - (b.selfCheck || b.aiCheck ? 1 : 0));
+  const vt = (v) => verdictText(v);
+  const card = (it) => {
+    const veh = isVehicle(it), fq = canBeFake(it), pend = (s.repairs || []).find((r) => r.itemId === it.id && r.kind === 'auth');
+    const st = [];
+    if (it.expert) st.push(`<span class="tag ${it.expert.v === 'fake' || it.expert.v === 'issues' ? 'r' : 'g'}">🏛 ${T('Эксперт', 'Експерт', 'Expert')}: ${esc(vt(it.expert.v))}</span>`);
+    else if (it.fakeKnown && it.fake) st.push(`<span class="tag r">✕ ${T('Подделка', 'Підробка', 'Fake')}</span>`);
+    if (pend) st.push(`<span class="tag">⏳ ${T('У эксперта', 'В експерта', 'With the expert')} · <span data-cd="${pend.done}"></span></span>`);
+    if (it.aiCheck && !it.expert) st.push(`<span class="tag ${it.aiCheck.v === 'fake' ? 'r' : 'g'}">🤖 ${esc(vt(it.aiCheck.v))} · ${it.aiCheck.conf}%</span>`);
+    if (it.selfCheck && !it.expert) st.push(`<span class="tag ${['fake', 'issues'].includes(it.selfCheck.v) ? 'r' : ''}">🔎 ${T('по‑вашему', 'на вашу думку', 'you think')}: ${esc(vt(it.selfCheck.v))} ~${it.selfCheck.conf}%</span>`);
+    if (it.vinChecked) st.push(`<span class="tag g">🆔 ${T('базы проверены', 'бази перевірено', 'databases checked')}</span>`);
+    if (!st.length) st.push(`<span class="tag">❓ ${T('Не проверено', 'Не перевірено', 'Unchecked')}</span>`);
+    const pts = profileOf(it.cat);
+    const btns = it.expert ? '' : `<div class="btns wrap">${`<button class="btn sm" data-a="self" data-v="${it.id}">📸 ${T('Самому', 'Самому', 'Myself')}</button>`}${fq && !veh ? `<button class="btn sm dark" data-a="ai" data-v="${it.id}">🤖 LegitAI · ${fmt(aiCost(it))}</button>` : ''}${veh && !it.vinChecked ? `<button class="btn sm dark" data-a="vin" data-v="${it.id}">🆔 ${T('По базам', 'За базами', 'Databases')} · ${fmt(vinCost(it))}</button>` : ''}${pend ? '' : `<button class="btn sm dark" data-a="paid" data-v="${it.id}">🏛 ${veh ? T('Автоэксперт', 'Автоексперт', 'Car expert') : T('Эксперт', 'Експерт', 'Expert')} · ${fmt(expertCost(it))}</button>`}</div>`;
+    return `<div class="card lg-card" data-key="${it.id}"><div class="row"><div class="th" style="width:64px;height:64px;border-radius:12px;overflow:hidden;flex:none">${img(it)}</div><div class="grow"><b>${esc(itemTitle(it))}</b><div class="small m">${esc(itemSub(it))}</div><div class="lg-st">${st.join('')}</div></div></div><div class="lg-pts">${pts.map((p) => `<span title="${esc(L(p.n))}">${p.ic}</span>`).join('')}<small>${pts.length} ${T('точек проверки', 'точок перевірки', 'check points')}</small></div>${btns}</div>`;
+  };
+  return `<div class="termbox mb"><span class="hl">&gt; LEGIT LAB</span><br>${T('У каждой категории свои точки проверки: кроссовки — коробка и бирка, строчка, стелька, УФ; часы — ход стрелки, линза, циферблат; карточки — фонарик, растр, центровка, края; телефоны — IMEI и запчасти; машины — VIN, толщиномер, пробег по ЭБУ, износ, звук мотора. Чтобы проверить самому, вещь нужно профоткать — мутные кадры прячут отличия.', 'У кожної категорії свої точки перевірки: кросівки — коробка й бирка, строчка, устілка, УФ; годинник — хід стрілки, лінза, циферблат; картки — ліхтарик, растр, центрування, краї; телефони — IMEI і запчастини; машини — VIN, товщиномір, пробіг за ЕБУ, знос, звук мотора. Щоб перевірити самому, річ треба сфотографувати — каламутні кадри ховають відмінності.', 'Every category has its own check points: sneakers — box and tag, stitching, insole, UV; watches — hand motion, lens, dial; cards — flashlight, print rosette, centering, edges; phones — IMEI and parts; cars — VIN, paint gauge, ECU mileage, wear, engine sound. To check it yourself you photograph it — blurry shots hide differences.')}<br><span class="dim">${T('Навык эксперта', 'Навичка експерта', 'Expert skill')}: ${upLevel('expert')}/5 · 🤖 ${T('нейросеть по вашим фото — дёшево, обычно права', 'нейромережа за вашими фото — дешево, зазвичай права', 'AI from your photos — cheap, usually right')} · 🏛 ${T('эксперт — точно, с сертификатом, но не по мутным фото', 'експерт — точно, із сертифікатом, але не за каламутними фото', 'expert — certain, with a certificate, but not from blurry photos')}</span></div>
+    <div class="seg">${[['todo', T('Непроверенные', 'Неперевірені', 'To check')], ['all', T('Все вещи', 'Усі речі', 'Everything')]].map(([k, n]) => `<button class="${LG_F.v === k ? 'on' : ''}" data-a="lgf" data-v="${k}">${n}</button>`).join('')}</div>
+    ${items.length ? items.map(card).join('') : empty('shield', T('Нечего проверять', 'Нічого перевіряти', 'Nothing to check'), T('Купленные вещи появятся здесь.', 'Куплені речі зʼявляться тут.', 'Items you buy will show here.'))}`;
 }
 export const legitApp = {
   id: 'legit', glyph: 'shield', lvl: 2,
   name: ['Легит‑чек', 'Легіт‑чек', 'Legit Check'], colors: ['#7b4dff', '#4a1fc0'],
   views: { main: legitMain },
   actions: {
-    self: async (id) => { const it = getItem(id); await legitFlow(it, itemTitle(it)); },
-    paid: (id) => { const it = getItem(id); if (paidAuth(it)) { sfx(it.fake ? 'lose' : 'win'); toast(it.fake ? T('Экспертиза: подделка', 'Експертиза: підробка', 'Lab: fake') : T('Экспертиза: оригинал ✓', 'Експертиза: оригінал ✓', 'Lab: authentic ✓'), it.fake ? 'r' : 'g'); } else toast(T('Не хватает денег', 'Не вистачає грошей', 'Not enough money'), 'r'); rerender(); },
+    lgf: (v) => { LG_F.v = v; rerender(); },
+    self: async (id) => { const it = getItem(id); if (it) await legitFlow(it, itemTitle(it)); },
+    ai: async (id) => { const it = getItem(id); if (it) await legitFlow(it, itemTitle(it), 'ai'); },
+    paid: async (id) => { const it = getItem(id); if (it) await legitFlow(it, itemTitle(it), 'expert'); },
+    vin: (id) => { const it = getItem(id); if (!it) return; const r = vinCheck(it); if (!r.ok) return toast(r.msg, 'r'); sfx(r.found.length ? 'err' : 'win'); toast(r.found.length ? T(`По базам: ${foundText(r.found)}`, `За базами: ${foundText(r.found)}`, `Databases: ${foundText(r.found)}`) : T('По базам чисто: залогов, скруток и ДТП не числится', 'За базами чисто: застав, скруток і ДТП не значиться', 'Databases clean: no pledges, rollbacks or crashes on record'), r.found.length ? 'r' : 'g'); rerender(); },
   },
 };
 

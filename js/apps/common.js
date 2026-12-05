@@ -128,13 +128,40 @@ export async function inspectFlow(item, title) {
   emit('inv'); rerender();
   return r;
 }
-export async function legitFlow(item, title) {
-  const { legitVerdict } = await import('../game/workshop.js');
-  const r = await playMini('legit', { title: `${T('Легит‑чек', 'Легіт‑чек', 'Legit check')}: ${title}`, item });
-  if (r.quit) return null;
-  const v = legitVerdict(item, r.score);
-  const msg = v === 'fake' ? T('Вердикт: ПОДДЕЛКА', 'Вердикт: ПІДРОБКА', 'Verdict: FAKE') : v === 'orig' ? T('Вердикт: оригинал ✓', 'Вердикт: оригінал ✓', 'Verdict: authentic ✓') : T('Не удалось определить', 'Не вдалося визначити', 'Inconclusive');
-  toast(msg, v === 'fake' ? 'r' : v === 'orig' ? 'g' : '');
+// Legit check: photograph the category's check points, then (self) compare with the reference, or send the
+// photos to LegitAI / an expert. mode: 'self' | 'ai' | 'expert'
+export async function legitFlow(item, title, mode = 'self') {
+  const LG = await import('../game/legit.js');
+  const pts = LG.checkPoints(item);
+  if (mode === 'self' && !(await confirmBox(T('Проверить самому', 'Перевірити самому', 'Check it yourself'), `${T(`Сфотографируйте ${pts.length} точек и сравните каждую с эталоном:`, `Сфотографуйте ${pts.length} точок і порівняйте кожну з еталоном:`, `Photograph ${pts.length} points and compare each with the reference:`)}<br>${pts.map((p) => esc(LG.pointName(p))).join('<br>')}<br><br><span class="small m">${T('Мутное фото может скрыть отличие, а реплика 1:1 отличается в одной‑двух мелочах — ваш вердикт не гарантия.', 'Каламутне фото може приховати відмінність, а репліка 1:1 відрізняється в одній‑двох дрібницях — ваш вердикт не гарантія.', 'A blurry photo can hide a difference, and a 1:1 replica differs in one or two details — your verdict is no guarantee.')}</span>`, T('Начать', 'Почати', 'Start')))) return null;
+  const sh = await playMini('lshoot', { title: `📸 ${title}`, item, pts });
+  if (sh.quit) return null;
+  const quals = (sh.quals || []).map((q) => Math.min(1, q + upLevel('expert') * 0.05));
+  const avgQ = quals.reduce((a, b) => a + b, 0) / Math.max(1, quals.length);
+  if (mode === 'ai') {
+    const r = LG.aiCheck(item, avgQ);
+    if (!r.ok) { toast(r.msg, 'r'); return null; }
+    sfx(r.v === 'fake' ? 'lose' : 'win');
+    toast(`🤖 LegitAI: ${LG.verdictText(r.v)} · ${r.conf}%`, r.v === 'fake' ? 'r' : 'g');
+    rerender(); return r.v;
+  }
+  if (mode === 'expert') {
+    const r = LG.expertCheck(item, avgQ);
+    if (!r.ok) { toast(r.msg, 'r'); sfx('err'); return null; }
+    sfx('ok'); toast(T(`Фото у эксперта. Ответ через ${r.mins} мин`, `Фото в експерта. Відповідь за ${r.mins} хв`, `Photos sent. The expert answers in ${r.mins} min`), 'g');
+    rerender(); return 'wait';
+  }
+  const cmp = await playMini('lcomp', { title: `🔎 ${title}`, item, pts, quals, noResult: true });
+  if (cmp.quit) return null;
+  const res = LG.applySelf(item, pts, cmp.answers || [], quals);
+  const head = { fake: T('Похоже на подделку', 'Схоже на підробку', 'Looks fake'), orig: T('Похоже на оригинал', 'Схоже на оригінал', 'Looks authentic'), issues: T('Нашлись проблемы', 'Знайшлися проблеми', 'Problems found'), clean: T('Проблем не видно', 'Проблем не видно', 'No problems seen') }[res.v];
+  const st = (q) => (q >= 0.75 ? '★★★' : q >= 0.45 ? '★★☆' : '★☆☆');
+  sfx(res.v === 'fake' || res.v === 'issues' ? 'err' : 'ok');
+  sheet(`<h2>${res.v === 'fake' || res.v === 'issues' ? '⚠️' : '✅'} ${head}</h2><p class="p">${T('Ваша уверенность', 'Ваша впевненість', 'Your confidence')}: <b>~${res.conf}%</b></p>
+    <div class="lg-res">${pts.map((p, i) => `<div><span>${esc(LG.pointName(p))}</span><b class="${cmp.answers?.[i] ? 'r' : 'g'}">${cmp.answers?.[i] ? '✕ ' + T('отличается', 'відрізняється', 'differs') : '✓ ' + T('совпадает', 'збігається', 'matches')}</b><small>${st(quals[i] ?? 0)}</small></div>`).join('')}</div>
+    ${res.found.length ? `<p class="p">🔍 ${T('Нашли', 'Знайшли', 'Found')}: <b>${esc(LG.foundText(res.found))}</b></p>` : ''}
+    <p class="small m">${T('Это ваше мнение, а не экспертиза — можно ошибиться. Точный ответ и сертификат даёт эксперт.', 'Це ваша думка, а не експертиза — можна помилитися. Точну відповідь і сертифікат дає експерт.', 'This is your opinion, not an authentication — you can be wrong. An expert gives a certain answer and a certificate.')}</p>
+    <button class="btn block mt" data-a="closeSheet">OK</button>`);
   rerender();
-  return v;
+  return res.v;
 }
