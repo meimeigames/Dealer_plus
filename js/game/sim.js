@@ -12,6 +12,7 @@ import { supportTick } from './support.js';
 import { phoneTick, dlTick } from './phone.js';
 import { flTick } from './freelance.js';
 import { auctionTick, ownAuctionTick, contTick } from './sources.js';
+import { pmxArrive, pmxTick } from './promix.js';
 import { workshopTick } from './workshop.js';
 import { jobsTick } from './jobs.js';
 import { travelTick } from './travel.js';
@@ -155,6 +156,7 @@ function deliveriesTick() {
       const it = d.item;
       // a courier parcel from a seller can get lost (investigation, then the money comes back) or arrive battered
       if (!d.batch && !d.ret && it && !parcelFate(d, it)) continue;
+      if (d.pmx && it) pmxArrive(d, it);
       it.loc = d.to || s.player.city;
       addItem(it, it.paid ?? d.price, d.ret ? 'return' : 'delivery');
       if (d.batch) batches.add(d.batch);
@@ -203,6 +205,7 @@ export function tick(fast = false) {
   deliveriesTick();
   workshopTick();
   contTick();
+  pmxTick();
   jobsTick();
   travelTick();
   bankTick();

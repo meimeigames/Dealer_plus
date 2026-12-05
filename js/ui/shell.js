@@ -111,6 +111,8 @@ export function go(view, params = {}) {
   render(true);
 }
 export function replace(view, params = {}) { UI.stack[UI.stack.length - 1] = { view, params }; UI.view = view; UI.params = params; render(true); }
+// jump to a bottom tab of the current app (resets the back stack, like tapping the tab)
+export function switchTab(view) { UI.stack = [{ view, params: {} }]; UI.view = view; UI.params = {}; render(true); }
 export function back() {
   if ($('#sheet-layer').children.length) { closeSheet(); return; }
   if (UI.stack.length > 1) {

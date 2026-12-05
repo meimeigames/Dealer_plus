@@ -1,16 +1,16 @@
-// Other item sources: free giveaways, dumpster finds, pawn shop, wholesale lots, mystery boxes, auctions.
+// Other item sources: free giveaways, dumpster finds, pawn shop, mystery boxes, containers, auctions.
 import { G, emit } from '../core/state.js';
 import { RNG } from '../core/rng.js';
 import { T, L } from '../core/i18n.js';
-import { uid, clamp, chance, rnd, rint, pickR } from '../core/util.js';
-import { countryOf, CITY } from '../data/world.js';
-import { CATS, CAT_LIST, RARITY } from '../data/catalog.js';
+import { uid, clamp, chance, rnd, pickR } from '../core/util.js';
+import { countryOf } from '../data/world.js';
+import { CATS, CAT_LIST } from '../data/catalog.js';
 import { makeItem, itemValue, itemTitle, isVehicle, sizeUnits } from './items.js';
 import { nicePrice, fmt } from '../core/money.js';
 import { npcName } from './npc.js';
 import { canStore, addItem, spend, earn, charge, stat, addXP, upLevel, notify, log, freeSpace, getItem, removeItem, addProfit } from './player.js';
 import { DISTRICTS, maxValForLevel } from './market.js';
-import { useEnergy, hasEnergy } from './needs.js';
+import { useEnergy } from './needs.js';
 import { noteHotSale, dealCheck } from './hot.js';
 import { wt } from '../core/wait.js';
 
@@ -120,51 +120,6 @@ export function buyPawn(p) {
   return { ok: true };
 }
 
-// ---------------------------------------------------------------- wholesale lots
-export function wholesale() {
-  const s = G.s;
-  if (s.whole.refreshAt <= s.t || s.whole.city !== s.player.city) {
-    const rng = new RNG(`${s.id}:whole:${s.t}`);
-    s.whole = { refreshAt: s.t + wt(900), city: s.player.city, deals: [] };
-    const n = 3 + Math.floor(upLevel('network') / 2);
-    for (let i = 0; i < n; i++) s.whole.deals.push(makeWholesale(rng));
-  }
-  return s.whole;
-}
-const LOT_NAMES = {
-  phones: ['Лот телефонов из сервиса', 'Лот телефонів із сервісу', 'Phones from a repair shop'],
-  electronics: ['Списанная офисная техника', 'Списана офісна техніка', 'Decommissioned office tech'],
-  consoles: ['Приставки из закрытого клуба', 'Приставки з закритого клубу', 'Consoles from a closed gaming club'],
-  sneakers: ['Остатки склада кроссовок', 'Залишки складу кросівок', 'Sneaker warehouse leftovers'],
-  clothing: ['Сток одежды', 'Сток одягу', 'Clothing stock lot'],
-  accessories: ['Коробка аксессуаров', 'Коробка аксесуарів', 'Box of accessories'],
-  perfume: ['Парфюм с таможни', 'Парфуми з митниці', 'Perfume seized by customs'],
-  toys: ['Игрушки из закрывшегося магазина', 'Іграшки з магазину, що закрився', 'Toy store closing lot'],
-  default: ['Оптовая партия', 'Оптова партія', 'Bulk lot'],
-};
-function makeWholesale(rng) {
-  const s = G.s;
-  const cat = rng.pick(['phones', 'phones', 'electronics', 'consoles', 'sneakers', 'clothing', 'accessories', 'perfume', 'toys']);
-  const n = rng.int(5, 15);
-  const items = [];
-  const maxVal = Math.max(200, maxValForLevel() / 4);
-  for (let i = 0; i < n; i++) items.push(makeItem(rng, { city: s.player.city, cat, quality: rng.chance(0.5) ? 'any' : 'junk', maxVal, lockRate: 0.15, fakeMult: 2.6 }));
-  const total = items.reduce((a, it) => a + itemValue(it, s.player.city, 'true'), 0);
-  const price = nicePrice(total * rng.float(0.5, 0.82), countryOf(s.player.city).cur);
-  return { id: uid('w'), cat, name: LOT_NAMES[cat] || LOT_NAMES.default, items, price, sold: false, until: s.t + wt(900) };
-}
-export function buyWholesale(w) {
-  if (w.sold) return { ok: false };
-  const units = w.items.reduce((a, it) => a + sizeUnits(it), 0);
-  if (freeSpace() < units) return { ok: false, msg: T(`Нужно ${units} мест на складе`, `Потрібно ${units} місць на складі`, `Need ${units} storage units`) };
-  if (!spend(w.price, 'buy', L(w.name))) return { ok: false, msg: T('Не хватает денег', 'Не вистачає грошей', 'Not enough money') };
-  w.sold = true;
-  const per = w.price / w.items.length;
-  for (const it of w.items) addItem(it, per, 'wholesale');
-  stat('bought', w.items.length); stat('wholesale'); addXP(20);
-  return { ok: true };
-}
-
 // Things you buy blind (boxes, containers, bulk lots) hide replicas more often than things you can inspect first.
 // The item keeps looking like an original — only a legit check (or an unhappy buyer) shows the truth.
 export function hideFake(it, rng, mult = 2) {
@@ -200,12 +155,20 @@ export function containerOffers() {
     return { id: `${c.id}_${w}`, def: c.id, price: nicePrice(c.price * k * (countryOf(city).price || 1), cur), k, hint: r.sample(cats, 2), seed: `${s.id}|${w}|${c.id}`, until: (w + 1) * CONT_WIN, sold: contState().own.some((o) => o.offer === `${c.id}_${w}`) };
   });
 }
+// the container of the day (−25 %) and of the week (more stuff inside, better odds of a jackpot), one of each
+export function specialContainers() {
+  const s = G.s, city = s.player.city, cur = countryOf(city).cur, d = Math.floor(s.t / 1440), w = Math.floor(s.t / 10080);
+  const rd = new RNG(`cday|${s.id}|${d}|${city}`), rw = new RNG(`cweek|${s.id}|${w}|${city}`);
+  const cd = rd.pick(CONTAINERS.slice(0, 5)), cw = rw.pick(CONTAINERS.slice(3));
+  const mk = (c, r, id, kind, k, until, extra) => ({ id, def: c.id, kind, price: nicePrice(c.price * k * (countryOf(city).price || 1), cur), k, hint: r.sample(c.cats || CAT_LIST.filter((x) => !['cars', 'bikes'].includes(x)), 2), seed: `${s.id}|${id}`, until, sold: contState().own.some((o) => o.offer === id), ...extra });
+  return [mk(cd, rd, `cday_${d}`, 'day', rd.float(0.85, 1.1) * 0.75, (d + 1) * 1440, { evMul: 1 / 0.75 }), mk(cw, rw, `cweek_${w}`, 'week', rw.float(0.95, 1.15), (w + 1) * 10080, { evMul: 1.15, jack: true })];
+}
 export function buyContainer(offerId) {
-  const s = G.s, o = containerOffers().find((x) => x.id === offerId);
+  const s = G.s, o = [...containerOffers(), ...specialContainers()].find((x) => x.id === offerId);
   if (!o || o.sold) return { ok: false };
   const c = CONTAINERS.find((x) => x.id === o.def);
   if (!spend(o.price, 'buy', `${L(c.n)} · ${T('контейнер', 'контейнер', 'container')}`)) return { ok: false, msg: T('Не хватает денег', 'Не вистачає грошей', 'Not enough money') };
-  const own = { id: uid('cn'), offer: o.id, def: o.def, price: o.price, k: o.k, seed: o.seed, hint: o.hint, eta: s.t + c.eta, at: s.t };
+  const own = { id: uid('cn'), offer: o.id, def: o.def, price: o.price, k: o.k, seed: o.seed, hint: o.hint, eta: s.t + c.eta, at: s.t, evMul: o.evMul, jack: o.jack, kind: o.kind };
   contState().own.push(own);
   stat('containers');
   emit('conts');
@@ -218,7 +181,7 @@ function containerItems(own) {
   const n = r.int(c.cnt[0], c.cnt[1]);
   // what it looks like is ~35% above the price on average — replicas and hidden faults then eat most of that;
   // mostly a bit under, sometimes a jackpot
-  const budget = own.price * c.ev * 1.36 * r.pick([0.45, 0.6, 0.75, 0.9, 1, 1.1, 1.3, 1.6, 2.6]);
+  const budget = own.price * c.ev * 1.36 * (own.evMul || 1) * r.pick(own.jack ? [0.75, 0.9, 1, 1.1, 1.3, 1.6, 2.6, 3.2] : [0.45, 0.6, 0.75, 0.9, 1, 1.1, 1.3, 1.6, 2.6]);
   const cats = c.cats || undefined;
   const items = [];
   let left = budget;
@@ -273,7 +236,7 @@ export function rollBox(box) {
     { w: 52, lo: 0.15, hi: 0.6 }, { w: 30, lo: 0.6, hi: 1.2 }, { w: 12, lo: 1.2, hi: 2.5 }, { w: 4.5, lo: 2.5, hi: 6 }, { w: 1.2, lo: 6, hi: 15 }, { w: 0.3, lo: 15, hi: 40 },
   ];
   const mk = (tier) => {
-    const lo = box.price * tier.lo * box.ev, hi = box.price * tier.hi * box.ev;
+    const P = box.base ?? box.price, lo = P * tier.lo * box.ev, hi = P * tier.hi * box.ev;
     for (let k = 0; k < 6; k++) {
       const it = makeItem(rng, { city: s.player.city, cats: box.cats || undefined, quality: rng.chance(0.4) ? 'new' : 'good', maxVal: hi * 1.6, minVal: lo * 0.4, fakeMult: 0, lockRate: 0 });
       const v = itemValue(it, s.player.city, 'true');
@@ -284,7 +247,8 @@ export function rollBox(box) {
   };
   const strip = [];
   for (let i = 0; i < 46; i++) strip.push(mk(rng.weighted(tiers, (t) => t.w * (t.lo > 2 ? 2.5 : 1))));
-  const win = mk(rng.weighted(tiers, (t) => t.w));
+  // the box of the week guarantees at least a fair prize
+  const win = mk(rng.weighted(tiers.slice(box.minTier || 0), (t) => t.w));
   // you can't check what's in a box before you pay: the better the prize looks, the likelier it's a replica
   hideFake(win.it, rng, 1.8 + win.tier * 0.35);
   strip[40] = win;

@@ -19,6 +19,7 @@ export async function smoke() {
   const biz = await import('../js/game/business.js');
   const fin = await import('../js/game/finance.js');
   const src = await import('../js/game/sources.js');
+  const pmx = await import('../js/game/promix.js');
   const ws = await import('../js/game/workshop.js');
   const travel = await import('../js/game/travel.js');
   const { fmt } = await import('../js/core/money.js');
@@ -44,7 +45,11 @@ export async function smoke() {
     const it = G.s.inv[0];
     sell.listItem(it.id, 'classifieds', l.price * 0.9, true);
     jobs.apply('flyers');
-    src.freeFeed(); src.pawnShop(); src.wholesale(); src.auctions(); fin.numbersMarket();
+    src.freeFeed(); src.pawnShop(); src.auctions(); fin.numbersMarket();
+    // marketplace: a product card, a bulk lot, the gift of the day and the specials
+    const sx = pmx.storeFeed().items[0]; if (!pmx.buyStore(sx.id).ok) throw new Error('store buy failed');
+    const lx = pmx.lotFeed().deals[0]; if (!pmx.buyLot(lx.id).ok) throw new Error('lot buy failed');
+    if (!pmx.paySpecial(pmx.giftBox())) throw new Error('gift failed'); src.rollBox(pmx.weekBox()); src.specialContainers();
     const p = biz.acquireProp('kiosk', false);
     if (p.ok) biz.openShop(p.prop.id, 'Test', 'mix');
     fin.takeLoan(100, 0);
