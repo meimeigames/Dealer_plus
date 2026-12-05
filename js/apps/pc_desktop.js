@@ -27,11 +27,18 @@ import {
   diagTargets, runDiag, mineState, mineRate, mineCashout, pcSpeed, canBeMyPc, buildTitle,
 } from '../game/pc.js';
 import { taxDue } from '../game/life.js';
+import { RNG } from '../core/rng.js';
+import {
+  SKILLS, RANKS, rankOf, GUIDE_CAP, COURSES, fl, skill, rating, reviews, orders, nextBatchAt, canTake, workMins, startJob,
+  GUIDES, startGuide, guideLeft, guideDef, guideQuiz, lessonLeft, nextLesson,
+} from '../game/freelance.js';
 
-const D = { tm: null, lockMsg: '', open: false, wins: [], active: null, start: false, ex: 'c', diag: { id: null, res: null, run: 0 }, svc: null, term: [], mines: null, flag: false };
+const D = { tm: null, lockMsg: '', open: false, wins: [], active: null, start: false, ex: 'c', diag: { id: null, res: null, run: 0 }, svc: null, term: [], mines: null, flag: false, flt: 'orders', flk: 'all', lk: 'code', flw: -1 };
 const APPS = {
   thispc: { ic: '🖥', n: () => T('Этот компьютер', 'Цей компʼютер', 'This PC') },
   explorer: { ic: '📁', n: () => T('Проводник', 'Провідник', 'Explorer') },
+  freelance: { ic: '💼', n: () => 'Kworkz' },
+  learn: { ic: '▶️', n: () => 'TrubaTube' },
   diag: { ic: '🩺', n: () => 'AIDO64' },
   service: { ic: '🛠', n: () => T('Сервис ПК', 'Сервіс ПК', 'PC Service') },
   defender: { ic: '🛡', n: () => T('Защитник', 'Захисник', 'Defender') },
@@ -43,7 +50,7 @@ const APPS = {
   trash: { ic: '🗑', n: () => T('Корзина', 'Кошик', 'Recycle Bin') },
   taskmgr: { ic: '📊', n: () => T('Диспетчер задач', 'Диспетчер завдань', 'Task Manager') },
 };
-const DESK = ['thispc', 'explorer', 'taskmgr', 'diag', 'service', 'defender', 'term', 'mine', 'mines', 'notepad', 'browser', 'trash'];
+const DESK = ['thispc', 'explorer', 'freelance', 'learn', 'taskmgr', 'diag', 'service', 'defender', 'term', 'mine', 'mines', 'notepad', 'browser', 'trash'];
 const hhmm = () => { const m = G.s.t % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
 const pa = (a, v = '', extra = '') => `data-pa="${a}" data-pv="${esc(String(v))}" ${extra}`;
 const osName = () => { const it = myPc().item; return it ? OS[osOf(it)]?.n || 'Windows 11' : 'Windows 10'; };
@@ -69,8 +76,8 @@ export function openDesktop(o = {}) {
   layer.innerHTML = `<div class="pcd-boot"><div class="pcd-logo"><i></i><i></i><i></i><i></i></div><div class="pcd-spin"></div><small>${T('Добро пожаловать', 'Ласкаво просимо', 'Welcome')}</small><small class="m">${esc(myPc().name)}</small></div>`;
   sfx('tap');
   setTimeout(() => { if (!D.open) return; if (o.app) openWinNow(o.app, o.params); render(); }, secs * 1000);
-  clock = setInterval(() => { if (!layer) return; const c = layer.querySelector('.pcd-clock'); if (c) c.textContent = hhmm(); const mb = layer.querySelector('[data-live-mine]'); if (mb) mb.textContent = fmt(mineState().bal); }, 1000);
-  unsubs = [on('inv', onInv), on('pc', onInv)];
+  clock = setInterval(() => { if (!layer) return; const c = layer.querySelector('.pcd-clock'); if (c) c.textContent = hhmm(); const mb = layer.querySelector('[data-live-mine]'); if (mb) mb.textContent = fmt(mineState().bal); realTime(); }, 1000);
+  unsubs = [on('inv', onInv), on('pc', onInv), on('fl', onInv)];
 }
 // plug a device / a bought computer into your PC
 export function openDesktopOn(itemId) {
@@ -136,6 +143,8 @@ function body(w) {
     case 'notepad': return `<textarea class="pcd-note" data-pin="note" placeholder="${T('Заметки: цены, кому что обещал…', 'Нотатки: ціни, кому що обіцяв…', 'Notes: prices, promises…')}">${esc(G.s.pcNote || '')}</textarea>`;
     case 'browser': return browser();
     case 'taskmgr': return taskmgr();
+    case 'freelance': return kworkz();
+    case 'learn': return trubaTube();
     case 'trash': return `<div class="pcd-empty">🗑<b>${T('Корзина пуста', 'Кошик порожній', 'The bin is empty')}</b><small>${T('Вы всё удаляете сразу. Уважаем.', 'Ви все видаляєте одразу. Поважаємо.', 'You delete things for good. Respect.')}</small></div>`;
   }
   return '';
@@ -307,6 +316,94 @@ function browser() {
   return `<div class="pcd-url">🔒 https://</div><div class="pcd-links">${links.map(([id, ic, n]) => `<button ${pa('phone', id)}><i>${ic}</i><span>${esc(n)}</span></button>`).join('')}</div><p class="small m">${T('Сайты откроются в приложениях телефона.', 'Сайти відкриються в застосунках телефона.', 'Sites open in the phone apps.')}</p>`;
 }
 
+// ---------------------------------------------------------------- Kworkz: freelance orders
+const mmss = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+const skIc = (k) => SKILLS[k].ic;
+function skillRows() {
+  return Object.entries(SKILLS).map(([k, d]) => {
+    const v = skill(k), rk = rankOf(v), nx = RANKS.find((r) => r.min > v);
+    return `<div class="fl-sk"><span class="fl-ic fl-${k}">${d.ic}</span><div class="grow"><div class="fl-skh"><b>${esc(L(d.n))}</b><small>${esc(L(rk.n))} · <b>${v}</b>/100</small></div><div class="fl-bar"><i style="width:${v}%"></i>${RANKS.slice(1).map((r) => `<u style="left:${r.min}%"></u>`).join('')}</div>${nx ? `<small class="m">${T('До ранга', 'До рангу', 'Next rank')} «${esc(L(nx.n))}»: ${nx.min - v}</small>` : ''}</div></div>`;
+  }).join('');
+}
+function kworkz() {
+  const f = fl(), rt = rating(), rv = reviews();
+  D.flw = Math.floor(G.s.t / 10);
+  const head = `<div class="fl-top"><div class="fl-logo">kworkz<i>.</i></div><div class="fl-seg">${[['orders', T('Заказы', 'Замовлення', 'Orders')], ['me', T('Профиль', 'Профіль', 'Profile')]].map(([k, n]) => `<button class="${D.flt === k ? 'on' : ''}" ${pa('flt', k)}>${n}</button>`).join('')}</div></div>`;
+  const prof = `<div class="fl-prof"><div class="fl-ava">${esc((G.s.player.name || '?')[0])}</div><div class="grow"><b>${esc(G.s.player.name || '')}</b><small>${rv ? `<span class="fl-star">★ ${rt.toFixed(1)}</span> · ${rv} ${T('отзывов', 'відгуків', 'reviews')}` : T('Нет отзывов — начните с простых заказов', 'Немає відгуків — почніть із простих замовлень', 'No reviews yet — start with simple orders')}</small></div><div class="fl-earn"><small>${T('Заработано', 'Зароблено', 'Earned')}</small><b>${fmt(f.earned)}</b></div></div>`;
+  const j = f.job;
+  const job = j ? `<div class="fl-job"><div class="fl-oh"><span class="fl-ic fl-${j.k}">${skIc(j.k)}</span><div class="grow"><b>${esc(L(j.title))}</b><small>${esc(j.client)} · ${j.safe ? '🛡 ' + T('Безопасная сделка', 'Безпечна угода', 'Safe Deal') : '🤝 ' + T('напрямую', 'напряму', 'direct')}</small></div><b class="fl-pr">${fmt(j.budget * (j.safe ? 0.9 : 1))}</b></div><div class="fl-prog"><i data-bar-from="${j.start}" data-bar-to="${j.end}" style="width:${clamp((G.s.t - j.start) / Math.max(1, j.end - j.start) * 100, 0, 100)}%"></i></div><div class="fl-skh small"><span>${SKILLS[j.k].heavy ? T('Рендер и сборка…', 'Рендер і збірка…', 'Rendering and building…') : T('Доделываете и отправляете…', 'Доробляєте й надсилаєте…', 'Polishing and sending…')}</span><b>⏳ <span data-cd="${j.end}">${clockDur(Math.max(0, j.end - G.s.t))}</span></b></div></div>` : '';
+  if (D.flt === 'me') {
+    const st = f.stars.slice(-10).reverse();
+    return head + prof + `<div class="pcd-sec">${T('Навыки', 'Навички', 'Skills')}</div>${skillRows()}
+      <div class="pcd-sec">${T('Статистика', 'Статистика', 'Stats')}</div><div class="kv"><span>${T('Выполнено заказов', 'Виконано замовлень', 'Orders done')}</span><b>${f.orders}</b></div><div class="kv"><span>${T('Кинули заказчики и продавцы курсов', 'Кинули замовники й продавці курсів', 'Scammed by clients and course sellers')}</span><b class="${f.scammed ? 'r' : ''}">${f.scammed}</b></div><div class="kv"><span>${T('Скорость ПК для рендера', 'Швидкість ПК для рендеру', 'PC render speed')}</span><b>×${pcSpeed()}</b></div>
+      ${st.length ? `<div class="pcd-sec">${T('Последние отзывы', 'Останні відгуки', 'Latest reviews')}</div><div class="fl-revs">${st.map((x) => `<span class="${x >= 4 ? 'g' : x <= 2 ? 'r' : ''}">${'★'.repeat(x)}${'☆'.repeat(5 - x)}</span>`).join('')}</div>` : ''}
+      <div class="fl-tip">💡 ${T('Безопасная сделка берёт 10 %, но кидала не уйдёт без оплаты. Свежий аккаунт заказчика — повод насторожиться. Видео и игры рендерятся быстрее на мощном ПК. Учиться — в TrubaTube (бесплатно, до Мидла) или на курсах в Тени.', 'Безпечна угода бере 10 %, але кидало не піде без оплати. Свіжий акаунт замовника — привід насторожитися. Відео й ігри рендеряться швидше на потужному ПК. Вчитися — у TrubaTube (безкоштовно, до Мідла) або на курсах у Тіні.', 'Safe Deal takes 10 %, but a scammer can’t leave without paying. A fresh client account is a red flag. Video and games render faster on a strong PC. Learn on TrubaTube (free, up to Middle) or with courses in the Shade.')}</div>`;
+  }
+  const list = orders().filter((o) => D.flk === 'all' || o.k === D.flk);
+  const chips = `<div class="pcd-chips fl-chips">${[['all', '✨', T('Все', 'Усі', 'All')], ...Object.entries(SKILLS).map(([k, d]) => [k, d.ic, `${L(d.n)} · ${skill(k)}`])].map(([k, ic, n]) => `<button class="${D.flk === k ? 'on' : ''}" ${pa('flk', k)}>${ic} ${esc(n)}</button>`).join('')}</div>`;
+  const cards = list.map((o) => {
+    const ck = canTake(o), risky = skill(o.k) < o.req;
+    return `<div class="fl-ord ${ck.ok ? '' : 'off'}" data-key="${o.id}"><div class="fl-oh"><span class="fl-ic fl-${o.k}">${skIc(o.k)}</span><div class="grow"><b>${esc(L(o.title))}</b><small>${esc(o.client)}${o.fresh ? ` · <span class="r">${T('аккаунт создан 2 дня назад', 'акаунт створено 2 дні тому', 'account made 2 days ago')}</span>` : ''}</small></div><b class="fl-pr">${fmt(o.budget)}</b></div>
+      <div class="fl-tags">${o.rush ? `<span class="t-r">🔥 ${T('Срочно', 'Терміново', 'Rush')}</span>` : ''}<span class="${risky ? 't-y' : ''}">🎯 ${T('навык', 'навичка', 'skill')} ${o.req}+${risky ? ' ⚠' : ''}</span><span>⏱ ${workMins(o)} ${T('мин', 'хв', 'min')}</span>${o.revs ? `<span>💬 ${o.revs}+ ${T('отзывов', 'відгуків', 'reviews')}</span>` : ''}</div>
+      ${ck.ok ? `<button class="btn sm block fl-take" ${pa('fltake', o.id)}>${T('Взять заказ', 'Взяти замовлення', 'Take the order')}</button>` : `<div class="fl-why">🔒 ${esc(ck.msg)}</div>`}</div>`;
+  }).join('');
+  return head + prof + job + chips + (cards || `<div class="pcd-empty">📭<b>${T('Под ваш фильтр заказов нет', 'Під ваш фільтр замовлень немає', 'No orders for this filter')}</b></div>`)
+    + `<div class="small m c mt">⏳ ${T('Новые заказы через', 'Нові замовлення через', 'New orders in')} <span data-cd="${nextBatchAt()}">${clockDur(nextBatchAt() - G.s.t)}</span></div>`;
+}
+// difficulty of the order's mini-game grows with its tier
+function miniOpts(o) {
+  const t = o.ti, title = L(o.title);
+  switch (SKILLS[o.k].game) {
+    case 'code': return { title, rounds: 2 + Math.min(2, Math.floor(t / 2)) };
+    case 'logo': return { title, rounds: t >= 3 ? 2 : 1, time: 30 + t * 5 };
+    case 'cut': return { title, scenes: 8 + t * 2, traps: 3 + t, speed: 18 + t * 3 };
+    default: return { title, tests: Math.max(3, 6 - Math.floor(t / 2)), tol: Math.max(5, 11 - t) };
+  }
+}
+
+// ---------------------------------------------------------------- TrubaTube: free guides (up to Middle) + lessons of bought courses
+const CHANNELS = { code: ['Код за 5 минут', 'IT‑шник Вася', 'devСтрим'], design: ['Дизайн без воды', 'Пиксель‑Пицца', 'ArtLab'], video: ['Монтажка', 'Кадр за кадром', 'CutPro UA'], game: ['GameDev на диване', 'Инди‑кухня', 'Unity Bro'] };
+const rtBar = (a, b) => `<i data-rtbar="${a}|${b}" style="width:${clamp((Date.now() - a) / Math.max(1, b - a) * 100, 0, 100)}%"></i>`;
+const vidMeta = (k, g) => { const r = new RNG('tt|' + g.id); return { ch: r.pick(CHANNELS[k]), views: r.int(8, 940), hue: r.int(0, 360) }; };
+function trubaTube() {
+  const f = fl(), k = D.lk;
+  let h = `<div class="tt-top"><div class="tt-logo"><i>▶</i>TrubaTube</div><div class="tt-search">🔍 ${T('гайды', 'гайди', 'guides')}</div></div>`;
+  // a course bought in the Shade: its lessons are watched here
+  if (f.course) {
+    const c = f.course, left = lessonLeft();
+    h += `<div class="tt-course"><div class="fl-skh"><b>🎓 ${esc(L(SKILLS[c.k].n))} · ${esc(L(COURSES[c.tier].n))}</b><small>${esc(c.seller)}</small></div><small class="m">${T('Урок', 'Урок', 'Lesson')} ${Math.min(c.lesson + 1, c.lessons)}/${c.lessons}</small>
+      <div class="tt-bar">${rtBar(c.start || c.end - 90000, c.end)}</div>${left ? `<div class="fl-skh small"><span>${T('Закрытый урок идёт…', 'Закритий урок триває…', 'Private lesson playing…')}</span><b data-rt="${c.end}" data-rtdone="1">${mmss(left)}</b></div>` : `<button class="btn sm block mt" ${pa('fllesson')}>${c.lesson + 1 < c.lessons ? '▶ ' + T('Следующий урок', 'Наступний урок', 'Next lesson') : '🎓 ' + T('Завершить курс', 'Завершити курс', 'Finish the course')}</button>`}</div>`;
+  }
+  if (f.guide) {
+    const gd = guideDef(), left = guideLeft(), m = vidMeta(f.guide.k, gd);
+    h += `<div class="tt-player"><div class="tt-screen" style="--h:${m.hue}"><span class="tt-ch">${esc(m.ch)}</span><b>${esc(L(gd.n))}</b>${left ? '<div class="tt-eq"><i></i><i></i><i></i><i></i><i></i></div>' : '<div class="tt-end">✔</div>'}</div><div class="tt-bar">${rtBar(f.guide.start, f.guide.end)}</div>`;
+    if (left) h += `<div class="fl-skh small"><span>${T('Смотрите до конца — потом вопрос', 'Дивіться до кінця — потім питання', 'Watch to the end — then a question')}</span><b data-rt="${f.guide.end}" data-rtdone="1">${mmss(left)}</b></div></div>`;
+    else {
+      const order = new RNG(`q|${gd.id}|${f.guide.start}`).shuffle([0, 1, 2]);
+      const ans = (x) => (Array.isArray(x) ? L(x) : x);
+      h += `<div class="tt-quiz"><b>❓ ${esc(L(gd.qz.q))}</b>${order.map((i) => `<button ${pa('flquiz', i)}>${esc(ans(gd.qz.a[i]))}</button>`).join('')}</div></div>`;
+    }
+  }
+  h += `<div class="pcd-chips tt-chips">${Object.entries(SKILLS).map(([kk, d]) => `<button class="${k === kk ? 'on' : ''}" ${pa('lk', kk)}>${d.ic} ${esc(L(d.n))}</button>`).join('')}</div>`;
+  const v = skill(k), cap = v >= GUIDE_CAP;
+  h += `<div class="fl-skh small mb"><span>${esc(L(SKILLS[k].n))}: <b>${v}</b> · ${esc(L(rankOf(v).n))}</span><span class="m">${T('гайды учат до', 'гайди вчать до', 'guides teach up to')} ${GUIDE_CAP}</span></div>`;
+  if (cap) h += `<div class="fl-tip">🎓 ${T('Бесплатные гайды вам больше ничего не дадут — вы уже Мидл. Дальше только платные курсы в Тени (нужен VPN).', 'Безкоштовні гайди вам більше нічого не дадуть — ви вже Мідл. Далі лише платні курси в Тіні (потрібен VPN).', 'Free guides can’t teach you more — you’re Middle now. Next: paid courses in the Shade (VPN needed).')}</div>`;
+  h += GUIDES[k].map((g) => {
+    const m = vidMeta(k, g), seen = f.guides[g.id], can = !seen && !cap && !f.guide;
+    return `<div class="tt-vid ${seen ? 'seen' : ''} ${can ? '' : 'off'}" ${can ? pa('flguide', `${k}|${g.id}`) : ''}><div class="tt-th" style="--h:${m.hue}"><b>${skIc(k)}</b><span>${mmss(g.sec)}</span></div><div class="grow"><b>${esc(L(g.n))}</b><small>${esc(m.ch)} · ${m.views}K ${T('просмотров', 'переглядів', 'views')}</small>${seen ? `<small class="g">✔ ${T('просмотрено', 'переглянуто', 'watched')}</small>` : ''}</div></div>`;
+  }).join('');
+  return h;
+}
+// real-time countdowns (guides, lessons) tick with the desktop clock; when one ends the window redraws
+function realTime() {
+  if (!layer || !D.open) return;
+  const n = Date.now(); let done = false;
+  for (const el of layer.querySelectorAll('[data-rt]')) { const left = Math.max(0, Math.ceil((+el.dataset.rt - n) / 1000)); el.textContent = mmss(left); if (!left && el.dataset.rtdone) done = true; }
+  for (const el of layer.querySelectorAll('[data-rtbar]')) { const [a, b] = el.dataset.rtbar.split('|').map(Number); el.style.width = clamp((n - a) / Math.max(1, b - a) * 100, 0, 100) + '%'; }
+  // a new batch of orders every 10 minutes
+  if (done || (D.active === 'freelance' && Math.floor(G.s.t / 10) !== D.flw)) render();
+}
+
 // ---------------------------------------------------------------- Task Manager
 function taskmgr() {
   const list = processList(D.wins.map((w) => w.app), mineState().on).sort((a, b) => b.cpu - a.cpu);
@@ -414,6 +511,37 @@ async function onClick(e) {
     case 'mflag': D.flag = !D.flag; render(); return;
     case 'mc': minesTap(+v); render(); return;
     case 'phone': closeDesktop(); openApp(v); return;
+    case 'flt': D.flt = v; render(); return;
+    case 'flk': D.flk = v; render(); return;
+    case 'lk': D.lk = v; render(); return;
+    case 'fltake': {
+      const o = orders().find((x) => x.id === v); if (!o) { render(); return; }
+      const ck = canTake(o); if (!ck.ok) { toast(ck.msg, 'r'); return; }
+      const how = await choose(L(o.title), [
+        { v: 'safe', label: '🛡 ' + T('Безопасная сделка', 'Безпечна угода', 'Safe Deal'), sub: T(`Вы получите ${fmt(o.budget * 0.9)} (комиссия 10 %). Деньги заморожены у биржи — заказчик не сбежит.`, `Ви отримаєте ${fmt(o.budget * 0.9)} (комісія 10 %). Гроші заморожено біржею — замовник не втече.`, `You get ${fmt(o.budget * 0.9)} (10 % fee). The exchange holds the money — the client can’t run.`) },
+        { v: 'direct', label: '🤝 ' + T('Напрямую', 'Напряму', 'Direct'), sub: T(`Все ${fmt(o.budget)}, но если заказчик кидала — не заплатит ничего.`, `Усі ${fmt(o.budget)}, але якщо замовник кидало — не заплатить нічого.`, `The full ${fmt(o.budget)}, but a scammer pays nothing.`) },
+      ]);
+      if (!how) return;
+      const r = await playMini(SKILLS[o.k].game, miniOpts(o));
+      if (r.quit) { toast(T('Вы отказались от заказа', 'Ви відмовилися від замовлення', 'You dropped the order'), ''); return; }
+      if (fl().job) return;
+      const j = startJob(o, r.score, how === 'safe');
+      sfx('ok');
+      toast(T(`Работа отправлена. Ответ заказчика через ${j.end - j.start} мин`, `Роботу надіслано. Відповідь замовника за ${j.end - j.start} хв`, `Work sent. The client answers in ${j.end - j.start} min`), 'g');
+      render(); return;
+    }
+    case 'flguide': { const [k, id] = v.split('|'); const r = startGuide(k, id); if (!r.ok) { if (r.msg) toast(r.msg, 'r'); } else sfx('tap'); render(); return; }
+    case 'flquiz': {
+      const ok = +v === 0, r = guideQuiz(ok); if (!r) return;
+      sfx(ok ? 'win' : 'err');
+      toast(ok ? T(`Верно! ${skIc(r.k)} +${r.gain.toFixed(1)}`, `Правильно! ${skIc(r.k)} +${r.gain.toFixed(1)}`, `Correct! ${skIc(r.k)} +${r.gain.toFixed(1)}`) : T(`Неверно — запомнилась половина. ${skIc(r.k)} +${r.gain.toFixed(1)}`, `Неправильно — запамʼяталася половина. ${skIc(r.k)} +${r.gain.toFixed(1)}`, `Wrong — you kept half. ${skIc(r.k)} +${r.gain.toFixed(1)}`), ok ? 'g' : '');
+      render(); return;
+    }
+    case 'fllesson': {
+      const r = nextLesson(); if (!r) return;
+      if (r.done) { sfx(r.scam ? 'lose' : 'win'); toast(T(`Курс пройден: ${skIc(r.k)} +${Math.round(r.gain)}`, `Курс пройдено: ${skIc(r.k)} +${Math.round(r.gain)}`, `Course done: ${skIc(r.k)} +${Math.round(r.gain)}`), r.scam ? 'r' : 'g'); } else sfx('tap');
+      render(); return;
+    }
   }
 }
 function toastDoc(f) {

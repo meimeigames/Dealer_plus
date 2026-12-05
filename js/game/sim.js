@@ -10,6 +10,7 @@ import { marketTick, feedFor } from './market.js';
 import { sellTick, feedbackTick, finishSale, floodDecay } from './sell.js';
 import { supportTick } from './support.js';
 import { phoneTick, dlTick } from './phone.js';
+import { flTick } from './freelance.js';
 import { auctionTick, ownAuctionTick, contTick } from './sources.js';
 import { workshopTick } from './workshop.js';
 import { jobsTick } from './jobs.js';
@@ -68,6 +69,7 @@ export function startSim() {
     G.s.playSec = (G.s.playSec || 0) + 1;
     syncClock();
     dlTick(); // app downloads run on real seconds
+    flTick(); // freelance orders, guides and courses
     // random activity (buyers, new listings, bids…): ACT_K steps per real minute, one every few seconds
     G.act = (G.act || 0) + ACT_K / 60;
     while (G.act >= 1) { G.act -= 1; activity(); }

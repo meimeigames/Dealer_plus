@@ -17,6 +17,7 @@ import { itemTitle, itemSub, lockName } from '../game/items.js';
 import { getItem } from '../game/player.js';
 import { sfx } from '../ui/sfx.js';
 import { atHome, isAt } from '../game/city.js';
+import { SKILLS, COURSES, fl, skill, courseOffers, offersRefreshAt, buyCourse, lessonLeft } from '../game/freelance.js';
 
 const appIcon = (a, size = 58) => { const c = typeof a.colors === 'function' ? a.colors() : a.colors; return `<div class="sico" style="width:${size}px;height:${size}px;--a:${c?.[0] || '#2a63ff'};--b:${c?.[1] || '#1b3fb0'};--g:${a.glyphColor || '#fff'}">${icon(a.glyph)}</div>`; };
 const stars = (r) => `<span class="y">★</span> ${r.toFixed(1)}`;
@@ -102,7 +103,7 @@ const G2 = '#2ef2a0';
 export const traceBar = (it) => { const t = traceOf(it); return `<div class="hot-bar"><i style="width:${t}%;background:${t > 60 ? '#ff5468' : t > 30 ? '#ffb020' : G2}"></i></div>`; };
 function darkMain() {
   const s = G.s;
-  const tabs = `<div class="seg" style="background:#06120c">${[['goods', T('Товар', 'Товар', 'Goods')], ['sell', T('Сбыт', 'Збут', 'Sell')], ['orders', T('Заказы', 'Замовлення', 'Orders')], ['fence', T('Скупщик', 'Скупник', 'Fence')], ['services', T('Услуги', 'Послуги', 'Services')]].map(([k, n]) => `<button class="${D.tab === k ? 'on' : ''}" data-a="dtab" data-v="${k}">${n}</button>`).join('')}</div>`;
+  const tabs = `<div class="seg wrap dk6" style="background:#06120c">${[['goods', T('Товар', 'Товар', 'Goods')], ['sell', T('Сбыт', 'Збут', 'Sell')], ['orders', T('Заказы', 'Замовлення', 'Orders')], ['fence', T('Скупщик', 'Скупник', 'Fence')], ['services', T('Услуги', 'Послуги', 'Services')], ['courses', T('Курсы', 'Курси', 'Courses')]].map(([k, n]) => `<button class="${D.tab === k ? 'on' : ''}" data-a="dtab" data-v="${k}">${n}</button>`).join('')}</div>`;
   const hotMine = s.inv.filter((it) => it.hot && it.hot.known && !it.listed);
   const warn = (tx) => `<div class="termbox mb"><span class="hl">&gt; tor://shadow</span><br>${tx}</div>`;
   if (D.tab === 'goods') {
@@ -132,6 +133,7 @@ function darkMain() {
       + (os.length ? os.map((o) => { const fit = s.inv.filter((it) => it.cat === o.cat && !it.listed && !it.shop); return `<div class="card dk-card"><div class="row between"><b>${esc(o.who)}</b><span class="small m">⏳ <span data-cd="${o.until}"></span></span></div><div class="small">${T('Ищу', 'Шукаю', 'Looking for')}: ${CATS[o.cat].icon} ${esc(L(CATS[o.cat].name))} · ${T('плачу', 'плачу', 'paying')} ${Math.round(o.k * 100)}% ${T('от рынка', 'від ринку', 'of market')}</div>${fit.length ? fit.slice(0, 4).map((it) => `<div class="row between mt"><span class="small">${it.hot?.known ? '🔥 ' : ''}${esc(itemTitle(it))}</span><button class="btn xs dark" data-a="dorder" data-v="${o.id}" data-w="${it.id}">${fmt(orderPay(o, it))}</button></div>`).join('') : `<div class="small m mt">${T('На складе нет подходящего.', 'На складі немає відповідного.', 'Nothing suitable in storage.')}</div>`}</div>`; }).join('') : empty('box', T('Заказов пока нет', 'Замовлень поки немає', 'No orders yet')))
       + `<div class="small m mt c">⏳ ${T('Новые заказы через', 'Нові замовлення через', 'New orders in')} <span data-cd="${(Math.floor(s.t / 240) + 1) * 240}"></span></div>`;
   }
+  if (D.tab === 'courses') return tabs + coursesTab(warn);
   if (D.tab === 'fence') {
     return tabs + warn(T('Скупщик берёт любое краденое сразу и без вопросов. После него вещь уже не ваша проблема — полиция до вас не дойдёт. Но платит копейки.', 'Скупник бере будь‑яке крадене одразу й без питань. Після нього річ уже не ваша проблема — поліція до вас не дійде. Але платить копійки.', 'The fence takes any stolen item right now, no questions. After that it’s not your problem — the police won’t reach you. But he pays peanuts.'))
       + (hotMine.length ? hotMine.map((it) => `<div class="list-item"><div class="th">${img(it)}</div><div class="grow"><div class="t">🔥 ${esc(itemTitle(it))}</div><div class="s">${T('след', 'слід', 'trace')} ${traceOf(it)}% · ${T('риск попасться', 'ризик попастися', 'risk of getting caught')} ~${Math.round(riskOf(it) * 100)}%</div></div><button class="btn xs" style="background:#0f2a1e;color:${G2}" data-a="dfence" data-v="${it.id}">${fmt(fenceOffer(it))}</button></div>`).join('') : empty('box', T('Краденого на складе нет', 'Краденого на складі немає', 'No stolen goods in storage')));
@@ -145,6 +147,29 @@ function darkMain() {
     <div class="card dk-card"><b>🗂 ${T('«Подчистить» личное дело', '«Підчистити» особову справу', '“Clean up” your record')}</b><div class="small m">${T('Убирают одну пометку. 60% — сделано, 25% — пропадут с деньгами, 15% — это подстава и вас берут за взятку.', 'Прибирають одну позначку. 60% — зроблено, 25% — зникнуть із грошима, 15% — це підстава і вас беруть за хабар.', 'Removes one mark. 60% done, 25% they vanish with the money, 15% it’s a sting and you’re nicked for bribery.')}</div><div class="row between mt"><span class="small">${T('Пометок', 'Позначок', 'Marks')}: ${marksCount()}</span><button class="btn xs dark" data-a="drecord" ${marksCount() ? '' : 'disabled'}>${fmt(recordWipePrice())}</button></div></div>
     <div class="card dk-card"><b>⭐ ${T('Накрутка отзывов (+3 × 5★)', 'Накрутка відгуків (+3 × 5★)', 'Review boost (+3 × 5★)')}</b><div class="small m">${T('Поддержка ловит примерно каждого третьего: отзывы удалят и дадут предупреждение.', 'Підтримка ловить приблизно кожного третього: відгуки видалять і дадуть попередження.', 'Support catches about one in three: reviews removed plus a warning.')}</div><button class="btn sm dark mt" data-a="dboost">${fmt(BOOST_PRICE)}</button></div>`;
 }
+// paid courses: teach far more than free guides, but many sellers are scammers
+function coursesTab(warn) {
+  const f = fl(), offers = courseOffers();
+  let h = warn(T('Платные курсы учат в разы больше бесплатных гайдов и доводят до Гуру. Но тут полно кидал: скидка 50 %+, рейтинг 5.0 при паре отзывов и «только сегодня» — почти всегда развод. Уроки смотрите на ПК в TrubaTube.', 'Платні курси вчать у рази більше за безкоштовні гайди й доводять до Гуру. Але тут повно кидал: знижка 50 %+, рейтинг 5.0 при парі відгуків і «лише сьогодні» — майже завжди розвод. Уроки дивіться на ПК у TrubaTube.', 'Paid courses teach far more than free guides and take you to Guru. But the place is full of scammers: 50 %+ off, a 5.0 rating with a couple of reviews and “today only” is almost always a con. Watch the lessons on your PC in TrubaTube.'));
+  if (f.course) {
+    const c = f.course, left = lessonLeft();
+    h += `<div class="card dk-card"><b>🎓 ${esc(L(SKILLS[c.k].n))} · ${esc(L(COURSES[c.tier].n))}</b><div class="small m">${esc(c.seller)} · ${T('урок', 'урок', 'lesson')} ${Math.min(c.lesson + 1, c.lessons)}/${c.lessons}${left ? ` · ⏳ ${Math.ceil(left / 60)} ${T('мин', 'хв', 'min')}` : ` · ${T('урок досмотрен', 'урок переглянуто', 'lesson watched')}`}</div><button class="btn sm mt" style="background:#0f2a1e;color:${G2}" data-a="dcoursepc">🖥 ${T('Смотреть на ПК', 'Дивитися на ПК', 'Watch on the PC')}</button></div>`;
+  }
+  for (const [k, d] of Object.entries(SKILLS)) {
+    const list = offers.filter((o) => o.k === k);
+    if (!list.length) continue;
+    h += `<h3 class="sub">${d.ic} ${esc(L(d.n))} · <span style="color:${G2}">${skill(k)}</span></h3>`;
+    h += list.map((o) => {
+      const c = COURSES[o.tier], bought = f.taken[o.id], low = skill(k) < c.req;
+      return `<div class="card dk-card dk-course" data-key="${o.id}"><div class="row between"><b>${esc(L(c.n))}</b><span style="color:${G2};font-weight:800">${fmt(o.usd)}${o.disc ? ` <s class="m small" style="font-weight:400">${fmt(o.old)}</s>` : ''}</span></div>
+        <div class="small">${esc(o.seller)} · ★ ${o.rating.toFixed(1)} · ${o.revs} ${T('отзывов', 'відгуків', 'reviews')}${o.disc ? ` · <b style="color:#ffb020">−${o.disc}%</b>` : ''}</div>
+        <div class="small m">+${c.gain} ${T('к навыку', 'до навички', 'skill')} · ${c.lessons} ${T('урока', 'уроки', 'lessons')}${c.req ? ` · ${T('нужен навык', 'потрібна навичка', 'needs skill')} ${c.req}+` : ''}</div>
+        ${o.urgent ? `<div class="small" style="color:#ff5468">⏰ ${T('Только сегодня! Осталось 2 места!', 'Лише сьогодні! Лишилося 2 місця!', 'Today only! 2 seats left!')}</div>` : ''}
+        <button class="btn xs mt" style="background:#0f2a1e;color:${G2}" data-a="dcourse" data-v="${o.id}" ${bought || f.course || low ? 'disabled' : ''}>${bought ? T('Куплено', 'Куплено', 'Bought') : low ? T('Рано', 'Зарано', 'Too early') : T('Купить', 'Купити', 'Buy')}</button></div>`;
+    }).join('');
+  }
+  return h + `<div class="small m mt c">⏳ ${T('Новые предложения через', 'Нові пропозиції через', 'New offers in')} <span data-cd="${offersRefreshAt()}"></span></div>`;
+}
 export const darkApp = {
   id: 'dark', glyph: 'eye', lvl: 4, glyphColor: '#2ef2a0',
   name: ['Тень', 'Тінь', 'Shade'], colors: ['#0d1a14', '#020504'], accent: '#2ef2a0', dark: true,
@@ -154,6 +179,16 @@ export const darkApp = {
   actions: {
     dtab: (v) => { D.tab = v; rerender(); },
     dfilt: (v) => { D.f = v; rerender(); },
+    dcourse: async (id) => {
+      const o = courseOffers().find((x) => x.id === id); if (!o) return rerender();
+      if (!(await confirmBox(T('Купить курс?', 'Купити курс?', 'Buy the course?'), `${esc(L(SKILLS[o.k].n))} · ${esc(L(COURSES[o.tier].n))} · ${esc(o.seller)} · ${fmt(o.usd)}`, T('Оплатить', 'Оплатити', 'Pay')))) return;
+      const r = buyCourse(o);
+      if (!r.ok) { toast(r.msg || '—', 'r'); return; }
+      if (r.scam === 'vanish') { sfx('lose'); toast(T('Продавец заблокировал вас сразу после оплаты 💸', 'Продавець заблокував вас одразу після оплати 💸', 'The seller blocked you right after paying 💸'), 'r'); }
+      else { sfx('ok'); toast(T('Курс куплен — первый урок уже идёт в TrubaTube на ПК', 'Курс куплено — перший урок уже йде в TrubaTube на ПК', 'Bought — the first lesson is playing in TrubaTube on your PC'), 'g'); }
+      rerender();
+    },
+    dcoursepc: () => import('./pc_desktop.js').then((m) => m.openDesktop({ app: 'learn' })),
     dbuy: async (id) => { const r = darkBuy(id); if (r.sting) { sfx('lose'); toast(T(`🚔 Это была контрольная закупка! Деньги изъяты, штраф ${fmt(r.fine)}`, `🚔 Це була контрольна закупівля! Гроші вилучено, штраф ${fmt(r.fine)}`, `🚔 It was a police sting! Money seized, fine ${fmt(r.fine)}`), 'r'); rerender(); return; } if (r.ok) { sfx('cash'); toast(r.hot ? T('Куплено. На вещи следы — уберите их или сбудьте побыстрее.', 'Куплено. На речі сліди — приберіть їх або збудьте швидше.', 'Bought. It carries traces — wipe them or move it fast.') : T('Куплено. Лучше не задавать вопросов.', 'Куплено. Краще не ставити питань.', 'Bought. Best not to ask questions.'), r.hot ? 'r' : 'g'); } else if (r.msg) toast(r.msg, 'r'); rerender(); },
     ditem: (id) => openApp('inventory', 'item', { id }),
     bsell: async (id) => { if (!atHome()) return toast(T('Продавать можно только из дома — вернитесь домой (Карта → Дом)', 'Продавати можна лише з дому — поверніться додому (Мапа → Дім)', 'You can only sell from home — go back home (Map → Home)'), 'r'); const it = getItem(id); if (!it) return; if (!(await confirmBox(T('Выставить в Тени?', 'Виставити в Тіні?', 'Put it up in the Shade?'), T(`${esc(itemTitle(it))} · ~${fmt(offerFor(it))}. Встреча примерно через минуту. Риск, что на неё придёт полиция: ${Math.round(saleRisk(it) * 100)}%${bMarksLeft(it).length ? ' — уберите следы, будет меньше' : ''}.`, `${esc(itemTitle(it))} · ~${fmt(offerFor(it))}. Зустріч приблизно за хвилину. Ризик, що на неї прийде поліція: ${Math.round(saleRisk(it) * 100)}%${bMarksLeft(it).length ? ' — приберіть сліди, буде менше' : ''}.`, `${esc(itemTitle(it))} · ~${fmt(offerFor(it))}. The drop is in about a minute. Chance the police show up: ${Math.round(saleRisk(it) * 100)}%${bMarksLeft(it).length ? ' — wipe the traces to lower it' : ''}.`)))) return; const r = startSale(id); if (r.ok) { sfx('ok'); toast(T(`Покупатель нашёлся — встреча примерно через минуту`, `Покупець знайшовся — зустріч приблизно за хвилину`, `Buyer found — the drop in about a minute`), 'g'); } rerender(); },
